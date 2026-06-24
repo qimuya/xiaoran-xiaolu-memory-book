@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.*.local
+*.log
+
+# Codex workspace scratch files and local verification runtimes
+work/
+outputs/
