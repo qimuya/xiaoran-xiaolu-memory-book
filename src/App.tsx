@@ -7,14 +7,17 @@ import {
   type ReactNode,
 } from "react";
 import { AnniversariesSection } from "./components/AnniversariesSection";
+import { ActivitiesSection } from "./components/ActivitiesSection";
 import { DiarySection } from "./components/DiarySection";
 import { FloatingHearts } from "./components/FloatingHearts";
 import { HeartBurst } from "./components/HeartBurst";
 import { Hero } from "./components/Hero";
 import { MusicPlayer } from "./components/MusicPlayer";
 import { PhotoWall } from "./components/PhotoWall";
+import { PhotoEditModal } from "./components/PhotoEditModal";
 import { AuthPanel } from "./components/AuthPanel";
 import { PhotoUploadModal } from "./components/PhotoUploadModal";
+import { PeriodSection } from "./components/PeriodSection";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { TopNav } from "./components/TopNav";
 import { Toast } from "./components/Toast";
@@ -23,7 +26,7 @@ import { useAuth } from "./hooks/useAuth";
 import { useCoupleMember } from "./hooks/useCoupleMember";
 import { useRealtimePhotos } from "./hooks/useRealtimePhotos";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
-import { deletePhoto } from "./services/photoService";
+import { deletePhoto, updatePhoto } from "./services/photoService";
 import { findNextAnniversary, getTogetherDuration } from "./utils/date";
 import { loadData, saveData } from "./utils/storage";
 import type {
@@ -70,6 +73,7 @@ function App() {
   const [heartBurstKey, setHeartBurstKey] = useState(0);
   const [diaryOpenSignal, setDiaryOpenSignal] = useState(0);
   const [isPhotoUploadOpen, setIsPhotoUploadOpen] = useState(false);
+  const [editingPhoto, setEditingPhoto] = useState<PhotoMemory | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -178,6 +182,20 @@ function App() {
     }
   };
 
+  const handleUpdatePhoto = async (
+    photo: PhotoMemory,
+    input: {
+      title: string;
+      description: string;
+      takenDate: string;
+      tags: string;
+    },
+  ) => {
+    await updatePhoto(photo, input);
+    cloudPhotos.refresh();
+    popHearts();
+  };
+
   if (!isSupabaseConfigured) {
     return (
       <>
@@ -266,7 +284,12 @@ function App() {
     <div className="app-shell">
       <FloatingHearts />
       <HeartBurst trigger={heartBurstKey} />
-      <TopNav title={data.settings.title} />
+      <TopNav
+        title={data.settings.title}
+        user={auth.user}
+        displayName={coupleMember.displayName}
+        onSignOut={signOut}
+      />
       <Hero
         settings={data.settings}
         together={together}
@@ -287,6 +310,7 @@ function App() {
           anniversaries={data.anniversaries}
           now={now}
           onChange={updateAnniversaries}
+          onToast={showToast}
         />
         <PhotoWall
           photos={displayedPhotos}
@@ -304,6 +328,7 @@ function App() {
           cloudLoading={cloudPhotos.loading}
           cloudError={cloudPhotos.error}
           onUploadClick={handleUploadClick}
+          onEditPhoto={(photo) => setEditingPhoto(photo)}
           onLoginRequired={() =>
             showToast(
               hasPrivateAccess
@@ -324,6 +349,18 @@ function App() {
           onGlobalToast={showToast}
           onHeartBurst={popHearts}
         />
+        <ActivitiesSection
+          user={auth.user}
+          enabled={hasPrivateAccess}
+          onToast={showToast}
+          onHeartBurst={popHearts}
+        />
+        <PeriodSection
+          user={auth.user}
+          enabled={hasPrivateAccess}
+          periodOwnerEmail={data.settings.periodOwnerEmail}
+          onToast={showToast}
+        />
         <SettingsPanel
           data={data}
           settings={data.settings}
@@ -339,6 +376,14 @@ function App() {
             cloudPhotos.refresh();
             popHearts();
           }}
+          onToast={showToast}
+        />
+      ) : null}
+      {editingPhoto ? (
+        <PhotoEditModal
+          photo={editingPhoto}
+          onClose={() => setEditingPhoto(null)}
+          onSave={(input) => handleUpdatePhoto(editingPhoto, input)}
           onToast={showToast}
         />
       ) : null}

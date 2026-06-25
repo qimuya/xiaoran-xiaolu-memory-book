@@ -10,6 +10,7 @@ interface AnniversariesSectionProps {
   anniversaries: Anniversary[];
   now: Date;
   onChange: (anniversaries: Anniversary[]) => void;
+  onToast?: (message: string) => void;
 }
 
 interface AnniversaryFormState {
@@ -44,9 +45,12 @@ export function AnniversariesSection({
   anniversaries,
   now,
   onChange,
+  onToast,
 }: AnniversariesSectionProps) {
   const [form, setForm] = useState<AnniversaryFormState>(initialForm);
   const [isAdding, setIsAdding] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [menuAnniversaryId, setMenuAnniversaryId] = useState<string | null>(null);
   const [activeAnniversary, setActiveAnniversary] =
     useState<Anniversary | null>(null);
 
@@ -61,26 +65,62 @@ export function AnniversariesSection({
     [anniversaries, now],
   );
 
-  const addAnniversary = (event: FormEvent<HTMLFormElement>) => {
+  const openCreateForm = () => {
+    setEditingId(null);
+    setForm(initialForm);
+    setIsAdding(true);
+  };
+
+  const openEditForm = (anniversary: Anniversary) => {
+    setEditingId(anniversary.id);
+    setForm({
+      title: anniversary.title,
+      date: anniversary.date,
+      repeat: anniversary.repeat,
+      important: anniversary.important,
+      note: anniversary.note || "",
+    });
+    setIsAdding(true);
+  };
+
+  const closeForm = () => {
+    setEditingId(null);
+    setForm(initialForm);
+    setIsAdding(false);
+  };
+
+  const saveAnniversary = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (!form.title.trim() || !form.date) {
       return;
     }
 
-    onChange([
-      ...anniversaries,
-      {
-        id: createId("ann"),
-        title: form.title.trim(),
-        date: form.date,
-        repeat: form.repeat,
-        important: form.important,
-        note: form.note.trim(),
-      },
-    ]);
-    setForm(initialForm);
-    setIsAdding(false);
+    const nextAnniversary: Anniversary = {
+      id: editingId ?? createId("ann"),
+      title: form.title.trim(),
+      date: form.date,
+      repeat: form.repeat,
+      important: form.important,
+      note: form.note.trim(),
+    };
+
+    if (editingId) {
+      onChange(
+        anniversaries.map((anniversary) =>
+          anniversary.id === editingId ? nextAnniversary : anniversary,
+        ),
+      );
+      setActiveAnniversary((current) =>
+        current?.id === editingId ? nextAnniversary : current,
+      );
+      onToast?.("已经改好啦 ♡");
+    } else {
+      onChange([...anniversaries, nextAnniversary]);
+      onToast?.("新的纪念日已经收好。");
+    }
+
+    closeForm();
   };
 
   const toggleImportant = (id: string) => {
@@ -97,8 +137,12 @@ export function AnniversariesSection({
   };
 
   const removeAnniversary = (id: string) => {
-    onChange(anniversaries.filter((anniversary) => anniversary.id !== id));
-    setActiveAnniversary(null);
+    const shouldRemove = window.confirm("确定要删除这个纪念日吗？");
+    if (shouldRemove) {
+      onChange(anniversaries.filter((anniversary) => anniversary.id !== id));
+      setActiveAnniversary(null);
+      onToast?.("已经删除这个纪念日。");
+    }
   };
 
   const activeInfo = activeAnniversary
@@ -118,7 +162,7 @@ export function AnniversariesSection({
         <button
           type="button"
           className="primary-button"
-          onClick={() => setIsAdding(true)}
+          onClick={openCreateForm}
         >
           🎀 添加纪念日
         </button>
@@ -133,6 +177,44 @@ export function AnniversariesSection({
             key={anniversary.id}
           >
             {anniversary.important ? <span className="ribbon">Important</span> : null}
+            <div className="card-actions">
+              <button
+                type="button"
+                className="card-menu-trigger"
+                aria-label="纪念日操作"
+                aria-expanded={menuAnniversaryId === anniversary.id}
+                onClick={() =>
+                  setMenuAnniversaryId((current) =>
+                    current === anniversary.id ? null : anniversary.id,
+                  )
+                }
+              >
+                ⋯
+              </button>
+              {menuAnniversaryId === anniversary.id ? (
+                <div className="card-action-menu">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuAnniversaryId(null);
+                      openEditForm(anniversary);
+                    }}
+                  >
+                    编辑
+                  </button>
+                  <button
+                    type="button"
+                    className="danger-text"
+                    onClick={() => {
+                      setMenuAnniversaryId(null);
+                      removeAnniversary(anniversary.id);
+                    }}
+                  >
+                    删除
+                  </button>
+                </div>
+              ) : null}
+            </div>
             <div className="anniversary-date-block">
               <strong>{Math.max(info.daysLeft, 0)}</strong>
               <span>{info.daysLeft === 0 ? "今天" : "天"}</span>
@@ -163,25 +245,25 @@ export function AnniversariesSection({
         <div
           className="modal-backdrop"
           role="presentation"
-          onClick={() => setIsAdding(false)}
+          onClick={closeForm}
         >
           <form
             className="tool-panel form-modal"
-            onSubmit={addAnniversary}
+            onSubmit={saveAnniversary}
             role="dialog"
             aria-modal="true"
-            aria-label="添加纪念日"
+            aria-label={editingId ? "编辑纪念日" : "添加纪念日"}
             onClick={(event) => event.stopPropagation()}
           >
             <button
               type="button"
               className="close-button"
-              onClick={() => setIsAdding(false)}
+              onClick={closeForm}
               aria-label="关闭添加纪念日"
             >
               ×
             </button>
-            <h3>添加纪念日</h3>
+            <h3>{editingId ? "编辑纪念日" : "添加纪念日"}</h3>
           <label>
             标题
             <input
@@ -245,7 +327,7 @@ export function AnniversariesSection({
             标记为重要纪念日
           </label>
           <button type="submit" className="primary-button">
-            保存纪念日
+            {editingId ? "💌 保存修改" : "保存纪念日"}
           </button>
           </form>
         </div>
@@ -289,6 +371,12 @@ export function AnniversariesSection({
                 onClick={() => toggleImportant(activeAnniversary.id)}
               >
                 {activeAnniversary.important ? "取消重要" : "设为重要"}
+              </button>
+              <button
+                type="button"
+                onClick={() => openEditForm(activeAnniversary)}
+              >
+                编辑
               </button>
               <button
                 type="button"

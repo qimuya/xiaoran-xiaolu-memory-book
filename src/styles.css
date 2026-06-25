@@ -289,7 +289,9 @@ h3 {
 
 .nav-links {
   display: flex;
+  flex: 1 1 auto;
   gap: 0.15rem;
+  justify-content: flex-end;
   overflow-x: auto;
   padding-bottom: 1px;
   scrollbar-width: none;
@@ -315,6 +317,63 @@ h3 {
   color: var(--rose-700);
   background: linear-gradient(135deg, var(--soft-pink), var(--baby-blue));
   transform: translateY(-1px);
+}
+
+.account-menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.account-trigger {
+  display: inline-flex;
+  max-width: 240px;
+  min-height: 42px;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.48rem 0.72rem;
+  background: linear-gradient(135deg, rgba(255, 227, 236, 0.82), rgba(219, 234, 254, 0.78));
+}
+
+.account-trigger strong {
+  overflow: hidden;
+  color: var(--rose-deep);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 40;
+  display: grid;
+  width: min(280px, calc(100vw - 32px));
+  gap: 0.45rem;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  border-radius: 22px;
+  padding: 0.9rem;
+  background:
+    linear-gradient(135deg, rgba(255, 227, 236, 0.88), rgba(255, 255, 255, 0.94)),
+    var(--card-white);
+  box-shadow: var(--shadow-soft);
+  backdrop-filter: var(--blur);
+}
+
+.account-popover p,
+.account-popover strong {
+  margin: 0;
+}
+
+.account-popover p {
+  color: var(--text-soft);
+  font-size: 0.84rem;
+}
+
+.account-popover strong {
+  overflow-wrap: anywhere;
+  color: var(--text-main);
 }
 
 .floating-decor {
@@ -1671,6 +1730,343 @@ h3 {
   color: var(--rose-deep);
 }
 
+.card-actions {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 8;
+}
+
+.card-menu-trigger {
+  display: grid;
+  width: 38px;
+  min-height: 38px;
+  place-items: center;
+  border-color: rgba(255, 255, 255, 0.62);
+  padding: 0;
+  color: var(--rose-deep);
+  background: rgba(255, 255, 255, 0.84);
+  box-shadow: 0 10px 24px rgba(115, 91, 102, 0.12);
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.card-action-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  min-width: 116px;
+  gap: 0.28rem;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  border-radius: 18px;
+  padding: 0.42rem;
+  background: rgba(255, 253, 249, 0.94);
+  box-shadow: var(--shadow-soft);
+  backdrop-filter: var(--blur);
+}
+
+.card-action-menu button {
+  min-height: 34px;
+  justify-content: flex-start;
+  border: 0;
+  padding: 0.42rem 0.7rem;
+  background: transparent;
+  box-shadow: none;
+  font-size: 0.9rem;
+}
+
+.card-action-menu button:hover:not(:disabled) {
+  background: var(--soft-pink);
+  box-shadow: none;
+  transform: none;
+}
+
+.card-action-menu .danger-text {
+  margin-top: 0;
+}
+
+.activity-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.activity-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.58);
+  border-radius: var(--radius-card);
+  background:
+    linear-gradient(135deg, rgba(219, 234, 254, 0.72), rgba(255, 255, 255, 0.78)),
+    var(--paper);
+  box-shadow: var(--shadow-soft);
+  backdrop-filter: var(--blur);
+  transition:
+    transform 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.activity-card:nth-child(3n + 2) {
+  background:
+    linear-gradient(135deg, rgba(255, 227, 236, 0.8), rgba(255, 255, 255, 0.78)),
+    var(--paper);
+}
+
+.activity-card:nth-child(3n) {
+  background:
+    linear-gradient(135deg, rgba(220, 252, 231, 0.76), rgba(237, 233, 254, 0.55)),
+    var(--paper);
+}
+
+.activity-card:hover {
+  transform: translateY(-5px) rotate(0.4deg);
+  box-shadow: var(--shadow-lift);
+}
+
+.activity-card.is-done {
+  border-color: rgba(100, 163, 127, 0.34);
+  background:
+    linear-gradient(135deg, rgba(220, 252, 231, 0.9), rgba(255, 255, 255, 0.78)),
+    var(--paper);
+}
+
+.activity-cover {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  background: rgba(255, 255, 255, 0.54);
+}
+
+.activity-cover img,
+.activity-cover-placeholder {
+  width: 100%;
+  height: 100%;
+}
+
+.activity-cover img {
+  display: block;
+  object-fit: cover;
+  transition: transform 260ms ease;
+}
+
+.activity-card:hover .activity-cover img {
+  transform: scale(1.035);
+}
+
+.activity-cover-placeholder {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 0.35rem;
+  color: var(--rose-deep);
+  background:
+    repeating-linear-gradient(
+      -12deg,
+      rgba(217, 107, 138, 0.06) 0 1px,
+      transparent 1px 13px
+    ),
+    linear-gradient(135deg, rgba(254, 243, 199, 0.78), rgba(219, 234, 254, 0.64));
+}
+
+.activity-cover-placeholder span {
+  font-size: 2.1rem;
+}
+
+.activity-copy {
+  display: grid;
+  gap: 0.62rem;
+  padding: 1.05rem;
+}
+
+.activity-copy h3 {
+  margin: 0;
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-size: 1.28rem;
+}
+
+.activity-copy p,
+.activity-meta,
+.activity-footer {
+  color: var(--text-soft);
+  line-height: 1.7;
+}
+
+.activity-emoji {
+  display: inline-grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.68);
+  font-size: 1.35rem;
+}
+
+.activity-meta,
+.activity-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.9rem;
+}
+
+.progress-shell {
+  overflow: hidden;
+  height: 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(217, 107, 138, 0.12);
+}
+
+.progress-shell span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--rose), #a5b4fc, #86efac);
+  transition: width 260ms ease;
+}
+
+.activity-form,
+.period-form {
+  width: min(760px, 100%);
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+}
+
+.period-layout {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.82fr) minmax(0, 1.18fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.period-summary-card,
+.period-record-card {
+  border: 1px solid rgba(255, 255, 255, 0.58);
+  border-radius: var(--radius-card);
+  background:
+    linear-gradient(135deg, rgba(237, 233, 254, 0.72), rgba(255, 255, 255, 0.78)),
+    var(--paper);
+  box-shadow: var(--shadow-soft);
+  backdrop-filter: var(--blur);
+}
+
+.period-summary-card {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.2rem;
+}
+
+.period-summary-card > span {
+  display: inline-grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.68);
+  font-size: 1.5rem;
+}
+
+.period-summary-card h3,
+.period-record-card h3 {
+  margin: 0;
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+}
+
+.period-summary-card p,
+.period-record-card p,
+.period-disclaimer {
+  margin-bottom: 0;
+  color: var(--text-soft);
+  line-height: 1.8;
+}
+
+.period-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.period-stats strong {
+  display: grid;
+  gap: 0.2rem;
+  border-radius: 18px;
+  padding: 0.72rem;
+  color: var(--rose-deep);
+  background: rgba(255, 255, 255, 0.66);
+  text-align: center;
+}
+
+.period-stats small {
+  color: var(--text-soft);
+  font-weight: 400;
+}
+
+.care-advice-list {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--text-soft);
+  line-height: 1.7;
+}
+
+.period-records {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.period-record-card {
+  position: relative;
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.1rem;
+  background:
+    linear-gradient(135deg, rgba(255, 227, 236, 0.72), rgba(219, 234, 254, 0.52)),
+    var(--paper);
+}
+
+.period-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.period-chip-row span {
+  border-radius: var(--radius-pill);
+  padding: 0.34rem 0.62rem;
+  color: var(--rose-deep);
+  background: rgba(255, 255, 255, 0.68);
+  font-size: 0.86rem;
+}
+
+.period-disclaimer {
+  margin-top: 1rem;
+  border: 1px dashed rgba(217, 107, 138, 0.22);
+  border-radius: 20px;
+  padding: 0.9rem 1rem;
+  background: rgba(255, 255, 255, 0.54);
+}
+
+.symptom-fieldset {
+  border: 1px dashed rgba(217, 107, 138, 0.2);
+  border-radius: 20px;
+  padding: 0.9rem;
+}
+
+.symptom-fieldset legend {
+  padding: 0 0.35rem;
+  color: var(--text-soft);
+}
+
+.symptom-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
 .backup-panel {
   align-content: start;
 }
@@ -1909,6 +2305,14 @@ h3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .activity-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .period-layout {
+    grid-template-columns: 1fr;
+  }
+
   .photo-card.is-featured {
     min-height: 440px;
   }
@@ -2028,7 +2432,13 @@ h3 {
   .photo-grid,
   .diary-list,
   .wishlist-grid,
+  .activity-grid,
   .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .period-stats,
+  .symptom-grid {
     grid-template-columns: 1fr;
   }
 
@@ -2060,6 +2470,14 @@ h3 {
 
   .auth-actions button {
     flex: 1 1 120px;
+  }
+
+  .account-trigger {
+    max-width: 132px;
+  }
+
+  .account-trigger strong {
+    max-width: 86px;
   }
 
   .photo-modal > img,

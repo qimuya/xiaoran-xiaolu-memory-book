@@ -27,6 +27,13 @@ export interface UploadPhotoInput {
   user: User;
 }
 
+export interface UpdatePhotoInput {
+  title: string;
+  description: string;
+  takenDate: string;
+  tags: string;
+}
+
 function ensureSupabase() {
   if (!supabase) {
     throw new Error("Supabase 尚未配置。");
@@ -199,4 +206,29 @@ export async function deletePhoto(photo: PhotoMemory): Promise<void> {
   if (storageError) {
     throw storageError;
   }
+}
+
+export async function updatePhoto(
+  photo: PhotoMemory,
+  input: UpdatePhotoInput,
+): Promise<PhotoMemory> {
+  const client = ensureSupabase();
+  const { data, error } = await client
+    .from("photos")
+    .update({
+      title: input.title.trim(),
+      description: input.description.trim(),
+      taken_date: input.takenDate || null,
+      tag: input.tags.trim(),
+    })
+    .eq("id", photo.id)
+    .eq("couple_id", COUPLE_ID)
+    .select("*")
+    .single();
+
+  if (error) {
+    throw error;
+  }
+
+  return mapPhotoRow(data as PhotoRow);
 }

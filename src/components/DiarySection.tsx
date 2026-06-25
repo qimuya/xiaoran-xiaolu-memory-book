@@ -35,6 +35,7 @@ export function DiarySection({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [form, setForm] = useState<DiaryFormState>(emptyDiaryForm);
+  const [menuDiaryId, setMenuDiaryId] = useState<string | null>(null);
 
   const visibleDiaries = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -259,6 +260,47 @@ export function DiarySection({
               <span>{formatDate(entry.date)}</span>
               <span className="mood-chip">{entry.mood}</span>
             </div>
+            <div className="card-actions">
+              <button
+                type="button"
+                className="card-menu-trigger"
+                aria-label="日记操作"
+                aria-expanded={menuDiaryId === entry.id}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setMenuDiaryId((current) =>
+                    current === entry.id ? null : entry.id,
+                  );
+                }}
+              >
+                ⋯
+              </button>
+              {menuDiaryId === entry.id ? (
+                <div className="card-action-menu">
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setMenuDiaryId(null);
+                      openEditForm(entry);
+                    }}
+                  >
+                    编辑
+                  </button>
+                  <button
+                    type="button"
+                    className="danger-text"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setMenuDiaryId(null);
+                      removeDiary(entry.id);
+                    }}
+                  >
+                    删除
+                  </button>
+                </div>
+              ) : null}
+            </div>
             <h3>{entry.title}</h3>
             <p>{isExpanded ? entry.body : summary}</p>
             <div className="tag-row">
@@ -275,24 +317,6 @@ export function DiarySection({
                 }}
               >
                 {isExpanded ? "轻轻收起" : "阅读全文"}
-              </button>
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  openEditForm(entry);
-                }}
-              >
-                编辑
-              </button>
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  removeDiary(entry.id);
-                }}
-              >
-                删除
               </button>
             </div>
           </article>

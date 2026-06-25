@@ -141,6 +141,161 @@ for delete
 to authenticated
 using (public.is_couple_member(couple_id));
 
+create table if not exists public.activities (
+  id uuid primary key default gen_random_uuid(),
+  couple_id text not null default 'xiaoran-xiaolu',
+  title text not null,
+  category text,
+  status text,
+  progress_type text,
+  progress_value numeric,
+  progress_total numeric,
+  progress_unit text,
+  started_at date,
+  completed_at date,
+  description text,
+  cover_storage_path text,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.activities
+  alter column couple_id set default 'xiaoran-xiaolu';
+
+create index if not exists activities_couple_updated_idx
+  on public.activities (couple_id, updated_at desc);
+
+create index if not exists activities_couple_category_idx
+  on public.activities (couple_id, category);
+
+create index if not exists activities_couple_status_idx
+  on public.activities (couple_id, status);
+
+drop trigger if exists set_activities_updated_at on public.activities;
+create trigger set_activities_updated_at
+before update on public.activities
+for each row
+execute function public.set_updated_at();
+
+alter table public.activities enable row level security;
+
+drop policy if exists "activities select members" on public.activities;
+drop policy if exists "activities insert members" on public.activities;
+drop policy if exists "activities update members" on public.activities;
+drop policy if exists "activities delete members" on public.activities;
+
+create policy "activities select members"
+on public.activities
+for select
+to authenticated
+using (public.is_couple_member(couple_id));
+
+create policy "activities insert members"
+on public.activities
+for insert
+to authenticated
+with check (
+  public.is_couple_member(couple_id)
+  and created_by = auth.uid()
+);
+
+create policy "activities update members"
+on public.activities
+for update
+to authenticated
+using (public.is_couple_member(couple_id))
+with check (public.is_couple_member(couple_id));
+
+create policy "activities delete members"
+on public.activities
+for delete
+to authenticated
+using (public.is_couple_member(couple_id));
+
+create table if not exists public.period_records (
+  id uuid primary key default gen_random_uuid(),
+  couple_id text not null default 'xiaoran-xiaolu',
+  owner_user_id uuid not null references auth.users(id) on delete cascade,
+  start_date date not null,
+  end_date date,
+  pain_level integer,
+  flow_level text,
+  mood text,
+  symptoms text[],
+  notes text,
+  visibility text not null default 'private',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint period_records_visibility_check
+    check (visibility in ('private', 'shared'))
+);
+
+alter table public.period_records
+  alter column couple_id set default 'xiaoran-xiaolu';
+
+create index if not exists period_records_owner_start_idx
+  on public.period_records (owner_user_id, start_date desc);
+
+create index if not exists period_records_couple_visibility_idx
+  on public.period_records (couple_id, visibility);
+
+drop trigger if exists set_period_records_updated_at on public.period_records;
+create trigger set_period_records_updated_at
+before update on public.period_records
+for each row
+execute function public.set_updated_at();
+
+alter table public.period_records enable row level security;
+
+drop policy if exists "period records select owner or shared members" on public.period_records;
+drop policy if exists "period records insert owner" on public.period_records;
+drop policy if exists "period records update owner" on public.period_records;
+drop policy if exists "period records delete owner" on public.period_records;
+
+create policy "period records select owner or shared members"
+on public.period_records
+for select
+to authenticated
+using (
+  public.is_couple_member(couple_id)
+  and (
+    owner_user_id = auth.uid()
+    or visibility = 'shared'
+  )
+);
+
+create policy "period records insert owner"
+on public.period_records
+for insert
+to authenticated
+with check (
+  owner_user_id = auth.uid()
+  and public.is_couple_member(couple_id)
+);
+
+create policy "period records update owner"
+on public.period_records
+for update
+to authenticated
+using (
+  owner_user_id = auth.uid()
+  and public.is_couple_member(couple_id)
+)
+with check (
+  owner_user_id = auth.uid()
+  and public.is_couple_member(couple_id)
+);
+
+create policy "period records delete owner"
+on public.period_records
+for delete
+to authenticated
+using (
+  owner_user_id = auth.uid()
+  and public.is_couple_member(couple_id)
+);
+
 insert into storage.buckets (
   id,
   name,
@@ -179,7 +334,13 @@ for select
 to authenticated
 using (
   bucket_id = 'love-photos'
-  and public.is_couple_member((storage.foldername(name))[1])
+  and (
+    public.is_couple_member((storage.foldername(name))[1])
+    or (
+      (storage.foldername(name))[1] = 'activities'
+      and public.is_couple_member((storage.foldername(name))[2])
+    )
+  )
 );
 
 create policy "love photos insert members"
@@ -188,9 +349,19 @@ for insert
 to authenticated
 with check (
   bucket_id = 'love-photos'
-  and (storage.foldername(name))[1] = 'xiaoran-xiaolu'
-  and (storage.foldername(name))[2] = auth.uid()::text
-  and public.is_couple_member((storage.foldername(name))[1])
+  and (
+    (
+      (storage.foldername(name))[1] = 'xiaoran-xiaolu'
+      and (storage.foldername(name))[2] = auth.uid()::text
+      and public.is_couple_member((storage.foldername(name))[1])
+    )
+    or (
+      (storage.foldername(name))[1] = 'activities'
+      and (storage.foldername(name))[2] = 'xiaoran-xiaolu'
+      and (storage.foldername(name))[3] = auth.uid()::text
+      and public.is_couple_member((storage.foldername(name))[2])
+    )
+  )
 );
 
 create policy "love photos update members"
@@ -199,11 +370,23 @@ for update
 to authenticated
 using (
   bucket_id = 'love-photos'
-  and public.is_couple_member((storage.foldername(name))[1])
+  and (
+    public.is_couple_member((storage.foldername(name))[1])
+    or (
+      (storage.foldername(name))[1] = 'activities'
+      and public.is_couple_member((storage.foldername(name))[2])
+    )
+  )
 )
 with check (
   bucket_id = 'love-photos'
-  and public.is_couple_member((storage.foldername(name))[1])
+  and (
+    public.is_couple_member((storage.foldername(name))[1])
+    or (
+      (storage.foldername(name))[1] = 'activities'
+      and public.is_couple_member((storage.foldername(name))[2])
+    )
+  )
 );
 
 create policy "love photos delete members"
@@ -212,14 +395,24 @@ for delete
 to authenticated
 using (
   bucket_id = 'love-photos'
-  and public.is_couple_member((storage.foldername(name))[1])
+  and (
+    public.is_couple_member((storage.foldername(name))[1])
+    or (
+      (storage.foldername(name))[1] = 'activities'
+      and public.is_couple_member((storage.foldername(name))[2])
+    )
+  )
 );
 
 grant usage on schema public to authenticated;
 grant select on public.couple_members to authenticated;
 grant select, insert, update, delete on public.photos to authenticated;
+grant select, insert, update, delete on public.activities to authenticated;
+grant select, insert, update, delete on public.period_records to authenticated;
 
 alter table public.photos replica identity full;
+alter table public.activities replica identity full;
+alter table public.period_records replica identity full;
 
 do $$
 begin
@@ -236,6 +429,36 @@ begin
       and tablename = 'photos'
   ) then
     alter publication supabase_realtime add table public.photos;
+  end if;
+
+  if exists (
+    select 1
+    from pg_publication
+    where pubname = 'supabase_realtime'
+  )
+  and not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'activities'
+  ) then
+    alter publication supabase_realtime add table public.activities;
+  end if;
+
+  if exists (
+    select 1
+    from pg_publication
+    where pubname = 'supabase_realtime'
+  )
+  and not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'period_records'
+  ) then
+    alter publication supabase_realtime add table public.period_records;
   end if;
 end;
 $$;

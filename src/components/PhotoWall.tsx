@@ -13,6 +13,7 @@ interface PhotoWallProps {
   cloudError?: string | null;
   onUploadClick?: () => void;
   onLoginRequired?: () => void;
+  onEditPhoto?: (photo: PhotoMemory) => void;
   onDeletePhoto?: (photo: PhotoMemory) => void;
 }
 
@@ -52,11 +53,13 @@ export function PhotoWall({
   cloudError = null,
   onUploadClick,
   onLoginRequired,
+  onEditPhoto,
   onDeletePhoto,
 }: PhotoWallProps) {
   const [activeTag, setActiveTag] = useState("全部");
   const [activeYear, setActiveYear] = useState("全部");
   const [activePhoto, setActivePhoto] = useState<PhotoMemory | null>(null);
+  const [menuPhotoId, setMenuPhotoId] = useState<string | null>(null);
 
   const tags = useMemo(
     () => ["全部", ...Array.from(new Set(photos.flatMap((photo) => photo.tags)))],
@@ -162,14 +165,50 @@ export function PhotoWall({
                 ) : null}
               </span>
             </button>
-            {canDelete && photo.isCloud ? (
-              <button
-                type="button"
-                className="photo-delete-button"
-                onClick={() => requestDelete(photo)}
-              >
-                删除
-              </button>
+            {(canDelete || onEditPhoto) && photo.isCloud ? (
+              <div className="card-actions photo-actions">
+                <button
+                  type="button"
+                  className="card-menu-trigger"
+                  aria-label="照片操作"
+                  aria-expanded={menuPhotoId === photo.id}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setMenuPhotoId((current) =>
+                      current === photo.id ? null : photo.id,
+                    );
+                  }}
+                >
+                  ⋯
+                </button>
+                {menuPhotoId === photo.id ? (
+                  <div className="card-action-menu">
+                    {onEditPhoto ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuPhotoId(null);
+                          onEditPhoto(photo);
+                        }}
+                      >
+                        编辑
+                      </button>
+                    ) : null}
+                    {canDelete ? (
+                      <button
+                        type="button"
+                        className="danger-text"
+                        onClick={() => {
+                          setMenuPhotoId(null);
+                          requestDelete(photo);
+                        }}
+                      >
+                        删除
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
             ) : null}
           </article>
         ))}
@@ -214,17 +253,31 @@ export function PhotoWall({
                 ))}
               </div>
               {canDelete && activePhoto.isCloud ? (
-                <button
-                  type="button"
-                  className="text-button danger-text"
-                  onClick={() => {
-                    if (requestDelete(activePhoto)) {
-                      setActivePhoto(null);
-                    }
-                  }}
-                >
-                  删除这张回忆
-                </button>
+                <div className="button-row modal-action-row">
+                  {onEditPhoto ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = activePhoto;
+                        setActivePhoto(null);
+                        onEditPhoto(target);
+                      }}
+                    >
+                      编辑这张回忆
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="text-button danger-text"
+                    onClick={() => {
+                      if (requestDelete(activePhoto)) {
+                        setActivePhoto(null);
+                      }
+                    }}
+                  >
+                    删除这张回忆
+                  </button>
+                </div>
               ) : null}
             </div>
           </article>

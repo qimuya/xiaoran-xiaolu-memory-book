@@ -35,6 +35,8 @@ export function WishlistSection({
     note: "",
   });
   const [isAdding, setIsAdding] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [menuWishId, setMenuWishId] = useState<string | null>(null);
   const [todayPlan, setTodayPlan] = useState<WishItem | null>(null);
   const [todayFood, setTodayFood] = useState<WishItem | null>(null);
   const [toast, setToast] = useState("");
@@ -48,26 +50,53 @@ export function WishlistSection({
     [wishes],
   );
 
-  const addWish = (event: FormEvent<HTMLFormElement>) => {
+  const openCreateForm = () => {
+    setEditingId(null);
+    setForm({ category: "food", title: "", note: "" });
+    setIsAdding(true);
+  };
+
+  const openEditForm = (wish: WishItem) => {
+    setEditingId(wish.id);
+    setForm({
+      category: wish.category,
+      title: wish.title,
+      note: wish.note,
+    });
+    setIsAdding(true);
+  };
+
+  const closeForm = () => {
+    setEditingId(null);
+    setIsAdding(false);
+  };
+
+  const saveWish = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (!form.title.trim()) {
       return;
     }
 
-    onChange([
-      ...wishes,
-      {
-        id: createId("wish"),
-        category: form.category,
-        title: form.title.trim(),
-        note: form.note.trim(),
-        completed: false,
-      },
-    ]);
+    const existing = wishes.find((wish) => wish.id === editingId);
+    const nextWish: WishItem = {
+      id: editingId ?? createId("wish"),
+      category: form.category,
+      title: form.title.trim(),
+      note: form.note.trim(),
+      completed: existing?.completed ?? false,
+    };
+
+    if (editingId) {
+      onChange(wishes.map((wish) => (wish.id === editingId ? nextWish : wish)));
+      showToast("已经改好啦 ♡");
+    } else {
+      onChange([...wishes, nextWish]);
+      showToast(form.category === "food" ? "新的好吃的已经收进清单。" : "新的小心愿已经收好。");
+    }
+
     setForm({ category: form.category, title: "", note: "" });
-    setIsAdding(false);
-    showToast(form.category === "food" ? "新的好吃的已经收进清单。" : "新的小心愿已经收好。");
+    closeForm();
   };
 
   const toggleWish = (id: string) => {
@@ -88,7 +117,11 @@ export function WishlistSection({
   };
 
   const removeWish = (id: string) => {
-    onChange(wishes.filter((wish) => wish.id !== id));
+    const shouldRemove = window.confirm("确定要删除这个小心愿吗？");
+    if (shouldRemove) {
+      onChange(wishes.filter((wish) => wish.id !== id));
+      showToast("已经从清单里轻轻移除。");
+    }
   };
 
   const drawTodayPlan = () => {
@@ -142,7 +175,7 @@ export function WishlistSection({
           <button type="button" className="primary-button" onClick={drawTodayPlan}>
             🌷 随机今日约会
           </button>
-          <button type="button" onClick={() => setIsAdding(true)}>
+          <button type="button" onClick={openCreateForm}>
             🍰 添加美食/心愿
           </button>
         </div>
@@ -168,25 +201,25 @@ export function WishlistSection({
         <div
           className="modal-backdrop"
           role="presentation"
-          onClick={() => setIsAdding(false)}
+          onClick={closeForm}
         >
           <form
             className="wish-form tool-panel form-modal"
-            onSubmit={addWish}
+            onSubmit={saveWish}
             role="dialog"
             aria-modal="true"
-            aria-label="添加心愿"
+            aria-label={editingId ? "编辑心愿" : "添加心愿"}
             onClick={(event) => event.stopPropagation()}
           >
             <button
               type="button"
               className="close-button"
-              onClick={() => setIsAdding(false)}
+              onClick={closeForm}
               aria-label="关闭添加心愿"
             >
               ×
             </button>
-            <h3>把新的期待放进清单</h3>
+            <h3>{editingId ? "整理这条期待" : "把新的期待放进清单"}</h3>
             <div className="form-grid">
               <label>
                 分类
@@ -225,7 +258,7 @@ export function WishlistSection({
               />
             </label>
             <button type="submit" className="primary-button">
-              🎀 加入清单
+              {editingId ? "💌 保存修改" : "🎀 加入清单"}
             </button>
           </form>
         </div>
@@ -256,6 +289,44 @@ export function WishlistSection({
                   <span className="wish-emoji">
                     {getWishEmoji(wish, index)}
                   </span>
+                  <div className="card-actions">
+                    <button
+                      type="button"
+                      className="card-menu-trigger"
+                      aria-label="心愿操作"
+                      aria-expanded={menuWishId === wish.id}
+                      onClick={() =>
+                        setMenuWishId((current) =>
+                          current === wish.id ? null : wish.id,
+                        )
+                      }
+                    >
+                      ⋯
+                    </button>
+                    {menuWishId === wish.id ? (
+                      <div className="card-action-menu">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuWishId(null);
+                            openEditForm(wish);
+                          }}
+                        >
+                          编辑
+                        </button>
+                        <button
+                          type="button"
+                          className="danger-text"
+                          onClick={() => {
+                            setMenuWishId(null);
+                            removeWish(wish.id);
+                          }}
+                        >
+                          删除
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
                   <span className="wish-category">{categoryLabels[wish.category]}</span>
                   <label className="wish-check">
                     <input
@@ -269,13 +340,6 @@ export function WishlistSection({
                   <span className="wish-status">
                     {wish.completed ? "完成啦 ✓" : "等我们一起去完成"}
                   </span>
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => removeWish(wish.id)}
-                  >
-                    删除
-                  </button>
                 </article>
               ))}
             </div>

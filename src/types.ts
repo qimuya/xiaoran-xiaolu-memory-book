@@ -9,6 +9,7 @@ export interface SiteSettings {
   heroNote: string;
   musicTitle: string;
   musicUrl: string;
+  periodOwnerEmail?: string;
 }
 
 export interface Anniversary {
@@ -32,6 +33,57 @@ export interface PhotoMemory {
   storagePath?: string;
   coupleId?: string;
   isCloud?: boolean;
+}
+
+export type ActivityCategory =
+  | "游戏"
+  | "生活"
+  | "旅行"
+  | "学习"
+  | "运动"
+  | "纪念"
+  | "其他";
+
+export type ActivityStatus = "计划中" | "进行中" | "已完成";
+
+export type ActivityProgressType = "百分比" | "数量" | "文字";
+
+export interface ActivityRecord {
+  id: string;
+  coupleId: string;
+  title: string;
+  category: ActivityCategory;
+  status: ActivityStatus;
+  progressType: ActivityProgressType;
+  progressValue: number | null;
+  progressTotal: number | null;
+  progressUnit: string;
+  startedAt: string;
+  completedAt: string;
+  description: string;
+  coverStoragePath?: string;
+  coverImage?: string;
+  createdBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PeriodVisibility = "private" | "shared";
+
+export interface PeriodRecord {
+  id: string;
+  coupleId: string;
+  ownerUserId: string;
+  startDate: string;
+  endDate: string;
+  painLevel: number;
+  flowLevel: string;
+  mood: string;
+  symptoms: string[];
+  notes: string;
+  visibility: PeriodVisibility;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface DiaryEntry {

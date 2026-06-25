@@ -1,3 +1,6 @@
+import type { User } from "@supabase/supabase-js";
+import { AccountMenu } from "./AccountMenu";
+
 const navItems = [
   { href: "#home", label: "回忆首页" },
   { href: "#anniversaries", label: "纪念日" },
@@ -5,14 +8,19 @@ const navItems = [
   { href: "#diaries", label: "日记" },
   { href: "#wishlist", label: "心愿" },
   { href: "#wishlist", label: "美食" },
+  { href: "#activities", label: "一起做过" },
+  { href: "#period", label: "身体小日历" },
   { href: "#settings", label: "设置" },
 ];
 
 interface TopNavProps {
   title: string;
+  user: User;
+  displayName?: string | null;
+  onSignOut: () => void;
 }
 
-export function TopNav({ title }: TopNavProps) {
+export function TopNav({ title, user, displayName, onSignOut }: TopNavProps) {
   const navTitle = title.replace(/\s*&\s*/g, " ♥ ");
 
   return (
@@ -28,6 +36,11 @@ export function TopNav({ title }: TopNavProps) {
           </a>
         ))}
       </div>
+      <AccountMenu
+        user={user}
+        displayName={displayName}
+        onSignOut={onSignOut}
+      />
     </nav>
   );
 }

@@ -183,6 +183,20 @@ export function SettingsPanel({
                     placeholder="/music/your-song.mp3"
                   />
                 </label>
+                <label>
+                  小冉账号邮箱
+                  <input
+                    type="email"
+                    value={form.periodOwnerEmail || ""}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        periodOwnerEmail: event.target.value,
+                      }))
+                    }
+                    placeholder="用于控制身体小日历的编辑入口"
+                  />
+                </label>
                 <button type="submit" className="primary-button">
                   🎀 保存设置
                 </button>

@@ -9,6 +9,7 @@ export const sampleData: CoupleRecordData = {
       "这里收着我们一起走过的普通日子，也收着某些忽然发光的瞬间。",
     musicTitle: "我们的小背景乐",
     musicUrl: "",
+    periodOwnerEmail: "",
   },
   anniversaries: [
     {

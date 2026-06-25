@@ -6,6 +6,8 @@ interface CoupleMemberState {
   isMember: boolean;
   loading: boolean;
   error: string | null;
+  displayName: string | null;
+  role: string | null;
 }
 
 export function useCoupleMember(user: User | null): CoupleMemberState {
@@ -13,6 +15,8 @@ export function useCoupleMember(user: User | null): CoupleMemberState {
     isMember: false,
     loading: Boolean(user && isSupabaseConfigured),
     error: null,
+    displayName: null,
+    role: null,
   });
 
   useEffect(() => {
@@ -21,6 +25,8 @@ export function useCoupleMember(user: User | null): CoupleMemberState {
         isMember: false,
         loading: false,
         error: null,
+        displayName: null,
+        role: null,
       });
       return;
     }
@@ -31,11 +37,13 @@ export function useCoupleMember(user: User | null): CoupleMemberState {
       isMember: false,
       loading: true,
       error: null,
+      displayName: null,
+      role: null,
     });
 
     supabase
       .from("couple_members")
-      .select("couple_id,user_id")
+      .select("couple_id,user_id,display_name,role")
       .eq("couple_id", COUPLE_ID)
       .eq("user_id", user.id)
       .maybeSingle()
@@ -48,6 +56,8 @@ export function useCoupleMember(user: User | null): CoupleMemberState {
           isMember: Boolean(data),
           loading: false,
           error: error ? error.message : null,
+          displayName: data?.display_name ?? null,
+          role: data?.role ?? null,
         });
       });
 
