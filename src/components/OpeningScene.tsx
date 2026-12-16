@@ -541,13 +541,20 @@ function createCursorGlowSprite(): HTMLCanvasElement {
   return canvas;
 }
 
-/** 创建分布于画面左下与右下（避开中间牵手人物与底部提示）的摇曳草叶与精致花朵 */
-function createForegroundMeadow(isCompact: boolean): {
+/** 根据当前视口宽高动态生成左下与右下摇曳草叶与秀气仙气小花（完美适配手机、1080p 与 2560×1440 大屏） */
+function createForegroundMeadow(
+  viewWidth: number,
+  viewHeight: number,
+): {
   blades: SwayGrassBlade[];
   flowers: SwayFlowerStem[];
 } {
   const blades: SwayGrassBlade[] = [];
   const flowers: SwayFlowerStem[] = [];
+
+  const isCompact = viewWidth < 768;
+  const widthFactor = Math.max(0.6, Math.min(2.0, viewWidth / 1440));
+  const heightScale = Math.max(0.76, Math.min(1.42, viewHeight / 900));
 
   const grassColors = [
     { base: "#3e6c46", tip: "#8ec06b" },
@@ -556,25 +563,27 @@ function createForegroundMeadow(isCompact: boolean): {
     { base: "#365f40", tip: "#7eb063" },
   ];
 
-  const bladeCount = isCompact ? 42 : 76;
+  // 草叶数量随视口宽度自适应加密（1440 宽约 78 根，2560 宽约 140 根）
+  const bladeCount = Math.round((isCompact ? 42 : 78) * widthFactor);
   for (let i = 0; i < bladeCount; i += 1) {
     const isLeft = i % 2 === 0;
-    // 左右边缘繁茂较高，中间保持极低矮轻柔，绝不遮挡人物和提示文字
-    const edgeBias = Math.pow(Math.random(), 1.35);
+    const edgeBias = Math.pow(Math.random(), 1.28);
     const xRatio = isLeft
       ? -0.02 + edgeBias * 0.42
       : 1.02 - edgeBias * 0.42;
     const distFromEdge = isLeft ? Math.max(0, xRatio) : Math.max(0, 1 - xRatio);
-    const edgeFactor = Math.max(0.28, 1 - distFromEdge * 2.05);
+    const edgeFactor = Math.max(0.3, 1 - distFromEdge * 1.95);
     const palette = grassColors[i % grassColors.length];
     const depth = 0.72 + Math.random() * 0.55;
 
     blades.push({
       xRatio,
-      height: (38 + Math.random() * 82) * edgeFactor * (isCompact ? 0.75 : 1),
-      width: (2.4 + Math.random() * 3.4) * depth * (isCompact ? 0.82 : 1),
+      height: (40 + Math.random() * 82) * edgeFactor * heightScale,
+      width: (2.3 + Math.random() * 3.2) * depth * Math.sqrt(heightScale),
       depth,
-      lean: (isLeft ? 1 : -1) * (0.04 + Math.random() * 0.2) + (Math.random() - 0.5) * 0.12,
+      lean:
+        (isLeft ? 1 : -1) * (0.04 + Math.random() * 0.2) +
+        (Math.random() - 0.5) * 0.12,
       bend: 0,
       bendVel: 0,
       phase: Math.random() * Math.PI * 2,
@@ -587,57 +596,54 @@ function createForegroundMeadow(isCompact: boolean): {
   // 按深度排序，远草先画、近草后画
   blades.sort((a, b) => a.depth - b.depth);
 
-  // 低矮秀气的仙气小花布局（高度压在 46~112px，尺寸 28~52px，精致点缀下沿，绝不抢中间门与人物）
-  const flowerSlots: Array<{
-    xRatio: number;
-    h: number;
-    size: number;
-    spriteIndex: number;
-    depth: number;
-  }> = [
-    // 左下秀气仙气花丛（0: 铃兰花串, 1: 柔紫粉花穗, 2: 冰蓝樱粉勿忘我, 3: 粉白小花苞）
-    { xRatio: 0.025, h: 98, size: 52, spriteIndex: 1, depth: 1.18 },
-    { xRatio: 0.068, h: 86, size: 50, spriteIndex: 0, depth: 1.14 },
-    { xRatio: 0.112, h: 72, size: 42, spriteIndex: 2, depth: 1.06 },
-    { xRatio: 0.155, h: 108, size: 46, spriteIndex: 1, depth: 1.02 },
-    { xRatio: 0.198, h: 68, size: 38, spriteIndex: 3, depth: 0.96 },
-    { xRatio: 0.242, h: 82, size: 44, spriteIndex: 0, depth: 0.92 },
-    { xRatio: 0.288, h: 56, size: 34, spriteIndex: 2, depth: 0.86 },
-    { xRatio: 0.332, h: 46, size: 28, spriteIndex: 3, depth: 0.82 },
-    { xRatio: 0.048, h: 54, size: 38, spriteIndex: 2, depth: 1.2 },
-    { xRatio: 0.134, h: 52, size: 36, spriteIndex: 3, depth: 1.15 },
-    // 右下秀气仙气花丛
-    { xRatio: 0.975, h: 102, size: 52, spriteIndex: 1, depth: 1.18 },
-    { xRatio: 0.932, h: 84, size: 50, spriteIndex: 0, depth: 1.14 },
-    { xRatio: 0.886, h: 74, size: 42, spriteIndex: 2, depth: 1.06 },
-    { xRatio: 0.842, h: 110, size: 46, spriteIndex: 1, depth: 1.02 },
-    { xRatio: 0.798, h: 66, size: 38, spriteIndex: 3, depth: 0.96 },
-    { xRatio: 0.754, h: 80, size: 44, spriteIndex: 0, depth: 0.92 },
-    { xRatio: 0.708, h: 54, size: 34, spriteIndex: 2, depth: 0.86 },
-    { xRatio: 0.665, h: 46, size: 28, spriteIndex: 3, depth: 0.82 },
-    { xRatio: 0.952, h: 56, size: 38, spriteIndex: 2, depth: 1.2 },
-    { xRatio: 0.864, h: 50, size: 36, spriteIndex: 3, depth: 1.15 },
-  ];
+  // 左右两侧花海按实际屏幕宽度动态排布（1440 宽每侧 ~10 朵，2560 宽每侧 ~18 朵），避开中间 35%~65% 人物与提示条
+  const sideSpanRatio = isCompact ? 0.25 : 0.34;
+  const sidePixelWidth = viewWidth * sideSpanRatio;
+  const perSideCount = Math.max(
+    5,
+    Math.min(22, Math.round(sidePixelWidth / (isCompact ? 44 : 48))),
+  );
+  const spritePattern = [1, 0, 2, 3, 0, 1, 2, 3];
 
-  for (const slot of flowerSlots) {
-    if (isCompact && slot.xRatio > 0.24 && slot.xRatio < 0.76) {
-      continue;
+  for (const side of [-1, 1] as const) {
+    for (let i = 0; i < perSideCount; i += 1) {
+      const t = perSideCount === 1 ? 0.5 : i / (perSideCount - 1);
+      const jitter = (((i * 37) % 11) - 5) * 0.0022;
+      const distFromEdge = Math.max(
+        0.014,
+        Math.min(sideSpanRatio, 0.018 + t * (sideSpanRatio - 0.022) + jitter),
+      );
+      const xRatio = side === -1 ? distFromEdge : 1 - distFromEdge;
+
+      const slopeFactor = 1.06 - t * 0.44;
+      const isFrontRow = i % 2 === 1;
+      const baseHeight = isFrontRow
+        ? 48 + ((i * 23) % 26)
+        : 76 + ((i * 29) % 36);
+      const baseSize = isFrontRow
+        ? 30 + ((i * 17) % 12)
+        : 38 + ((i * 19) % 15);
+      const depth = isFrontRow
+        ? 1.08 + ((i * 7) % 14) * 0.01
+        : 0.84 + ((i * 11) % 20) * 0.01;
+      const spriteIndex =
+        spritePattern[(i + (side === 1 ? 2 : 0)) % spritePattern.length];
+
+      flowers.push({
+        xRatio,
+        stemHeight: baseHeight * slopeFactor * heightScale,
+        headSize: baseSize * Math.max(0.75, slopeFactor) * heightScale,
+        depth,
+        lean: -side * (0.03 + ((i * 13) % 8) * 0.01),
+        bend: 0,
+        bendVel: 0,
+        phase: (i * 1.17 + (side === 1 ? 2.1 : 0)) % (Math.PI * 2),
+        spriteIndex,
+        petalCooldown: 0,
+        side,
+        hasLeaf: spriteIndex !== 0,
+      });
     }
-    const isLeft = slot.xRatio < 0.5;
-    flowers.push({
-      xRatio: slot.xRatio,
-      stemHeight: slot.h * (isCompact ? 0.74 : 1),
-      headSize: slot.size * (isCompact ? 0.78 : 1),
-      depth: slot.depth,
-      lean: (isLeft ? 1 : -1) * (0.04 + Math.random() * 0.08),
-      bend: 0,
-      bendVel: 0,
-      phase: Math.random() * Math.PI * 2,
-      spriteIndex: slot.spriteIndex,
-      petalCooldown: 0,
-      side: isLeft ? -1 : 1,
-      hasLeaf: slot.spriteIndex !== 0,
-    });
   }
 
   flowers.sort((a, b) => a.depth - b.depth);
@@ -803,24 +809,10 @@ export function OpeningScene({
     let width = window.innerWidth;
     let height = window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-    const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-
-    resize();
-
-    const isCompact = width < 768;
-    const heartCount = isCompact ? 40 : 68;
-    const moteCount = isCompact ? 38 : 64;
-    const meadow = createForegroundMeadow(isCompact);
+    let isCompact = width < 768;
+    let heightScale = Math.max(0.76, Math.min(1.42, height / 900));
+    let widthFactor = Math.max(0.65, Math.min(1.85, width / 1440));
+    let meadow = createForegroundMeadow(width, height);
 
     const createHeart = (randomY: boolean): AmbientHeart => {
       const depth = 0.36 + Math.random() * 0.64;
@@ -829,10 +821,10 @@ export function OpeningScene({
         y: randomY ? Math.random() * height : height + 36 + Math.random() * 70,
         vx: 0,
         vy: 0,
-        size: (18 + Math.random() * 26) * depth,
+        size: (18 + Math.random() * 26) * depth * heightScale,
         depth,
-        speedY: (38 + Math.random() * 48) * depth,
-        swayAmp: (15 + Math.random() * 28) * depth,
+        speedY: (38 + Math.random() * 48) * depth * heightScale,
+        swayAmp: (15 + Math.random() * 28) * depth * heightScale,
         swaySpeed: 0.78 + Math.random() * 0.95,
         rotation: (Math.random() - 0.5) * 0.45,
         rotSpeed: (Math.random() - 0.5) * 0.62,
@@ -850,9 +842,9 @@ export function OpeningScene({
         y: Math.random() * height,
         vx: 0,
         vy: 0,
-        size: (10 + Math.random() * 14) * depth,
+        size: (10 + Math.random() * 14) * depth * heightScale,
         depth,
-        speedY: (10 + Math.random() * 18) * depth,
+        speedY: (10 + Math.random() * 18) * depth * heightScale,
         driftX: (Math.random() - 0.5) * 14,
         phase: Math.random() * Math.PI * 2,
         alpha: 0.3 + Math.random() * 0.48,
@@ -860,13 +852,6 @@ export function OpeningScene({
       };
     };
 
-    const hearts: AmbientHeart[] = Array.from({ length: heartCount }, () =>
-      createHeart(true),
-    );
-    const motes: AmbientMote[] = Array.from({ length: moteCount }, () =>
-      createMote(),
-    );
-    const driftingPetalCount = isCompact ? 12 : 20;
     const createDriftingPetal = (initialRandom: boolean): DriftingPetal => {
       const depth = 0.5 + Math.random() * 0.65;
       const startFromArch = Math.random() < 0.36;
@@ -883,11 +868,11 @@ export function OpeningScene({
       return {
         x,
         y,
-        size: (14 + Math.random() * 13) * depth,
+        size: (14 + Math.random() * 13) * depth * heightScale,
         depth,
-        vx: (38 + Math.random() * 42) * depth,
-        vy: (-16 + Math.random() * 28) * depth,
-        waveAmp: 18 + Math.random() * 24,
+        vx: (38 + Math.random() * 44) * depth * Math.sqrt(widthFactor),
+        vy: (-16 + Math.random() * 28) * depth * heightScale,
+        waveAmp: (18 + Math.random() * 24) * heightScale,
         waveSpeed: 1.1 + Math.random() * 1.1,
         rotation: Math.random() * Math.PI * 2,
         rotSpeed: (Math.random() - 0.5) * 1.8,
@@ -896,12 +881,57 @@ export function OpeningScene({
         alpha: 0.62 + Math.random() * 0.32,
       };
     };
-    const driftingPetals: DriftingPetal[] = Array.from(
-      { length: driftingPetalCount },
-      () => createDriftingPetal(true),
-    );
+
+    let hearts: AmbientHeart[] = [];
+    let motes: AmbientMote[] = [];
+    let driftingPetals: DriftingPetal[] = [];
     const trails: TrailParticle[] = [];
     const ripples: RippleWave[] = [];
+
+    const rebuildSceneDensity = () => {
+      isCompact = width < 768;
+      heightScale = Math.max(0.76, Math.min(1.42, height / 900));
+      widthFactor = Math.max(0.65, Math.min(1.85, width / 1440));
+      meadow = createForegroundMeadow(width, height);
+
+      const heartCount = Math.round((isCompact ? 38 : 66) * Math.min(1.6, widthFactor));
+      const moteCount = Math.round((isCompact ? 34 : 60) * Math.min(1.6, widthFactor));
+      const petalCount = Math.round((isCompact ? 12 : 20) * Math.min(1.6, widthFactor));
+
+      hearts = Array.from({ length: heartCount }, () => createHeart(true));
+      motes = Array.from({ length: moteCount }, () => createMote());
+      driftingPetals = Array.from({ length: petalCount }, () =>
+        createDriftingPetal(true),
+      );
+    };
+
+    let resizeDebounce: number | null = null;
+    const resize = () => {
+      const prevW = width;
+      const prevH = height;
+      width = window.innerWidth;
+      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      if (Math.abs(width - prevW) > 60 || Math.abs(height - prevH) > 60) {
+        if (resizeDebounce) window.clearTimeout(resizeDebounce);
+        resizeDebounce = window.setTimeout(() => {
+          rebuildSceneDensity();
+        }, 160);
+      }
+    };
+
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    rebuildSceneDensity();
 
     const spawnPetal = (x: number, y: number, windVx: number) => {
       trails.push({
@@ -1623,6 +1653,7 @@ export function OpeningScene({
 
     return () => {
       window.cancelAnimationFrame(frameId);
+      if (resizeDebounce) window.clearTimeout(resizeDebounce);
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerleave", handlePointerLeave);
@@ -1646,7 +1677,7 @@ export function OpeningScene({
         aria-hidden="true"
       >
         <img
-          src="/images/opening-couple-2d.jpg?v=2"
+          src="/images/opening-couple-4k.webp"
           alt=""
           className="opening-artwork"
         />
