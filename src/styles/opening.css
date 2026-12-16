@@ -13,46 +13,46 @@
   cursor: default;
 }
 
-/* 单一 GPU 合成层：由 requestAnimationFrame 统一驱动呼吸运镜、2.5D 透视视差与丝滑穿越放大 */
+/* 纯 2D 高清合成层：收敛边距为 105% 且不使用 3D rotate，彻底消除大屏模糊 */
 .opening-scene-viewport {
   position: absolute;
-  inset: -6%;
-  width: 112%;
-  height: 112%;
+  inset: -2.5%;
+  width: 105%;
+  height: 105%;
   transform-origin: 50% 57%;
   will-change: transform;
-  backface-visibility: hidden;
 }
 
 .opening-artwork {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 58%;
+  object-position: 50% 52%;
   display: block;
   pointer-events: none;
+  image-rendering: auto;
 }
 
-/* 拱门门洞暖光层（同样由 rAF 统一控制推进与呼吸，零 CSS transition 冲突） */
+/* 拱门门洞暖光层（由 rAF 统一驱动呼吸与穿门推进） */
 .opening-portal-glow {
   position: absolute;
   left: 50%;
   top: 56%;
-  width: min(46vw, 520px);
-  height: min(46vw, 520px);
+  width: min(44vw, 500px);
+  height: min(44vw, 500px);
   border-radius: 999px;
   pointer-events: none;
   will-change: transform, opacity;
   background: radial-gradient(
     circle,
-    rgba(255, 252, 245, 0.62) 0%,
-    rgba(255, 224, 236, 0.34) 38%,
+    rgba(255, 252, 245, 0.54) 0%,
+    rgba(255, 224, 236, 0.28) 38%,
     rgba(255, 212, 228, 0) 72%
   );
   mix-blend-mode: screen;
 }
 
-/* 满帧 2D 离屏精灵粒子层（漂浮爱心 + 鼠标星尘拖尾 + 穿越飞掠） */
+/* Retina 高清 2D 动效层（动态摇曳花海草地 + 漂浮爱心 + 鼠标星尘与花瓣交互） */
 .opening-canvas {
   position: absolute;
   inset: 0;
@@ -63,7 +63,7 @@
   pointer-events: none;
 }
 
-/* 轻柔光学暗角，提升晴空顶部文字对比度 */
+/* 极克制的晴空顶部微光与底部自然过渡，不压暗画面清晰度 */
 .opening-vignette {
   position: absolute;
   inset: 0;
@@ -71,16 +71,16 @@
   pointer-events: none;
   background:
     radial-gradient(
-      ellipse 72% 38% at 50% 18%,
-      rgba(255, 255, 255, 0.2) 0%,
+      ellipse 68% 32% at 50% 14%,
+      rgba(255, 255, 255, 0.16) 0%,
       rgba(255, 255, 255, 0) 75%
     ),
     linear-gradient(
       180deg,
-      rgba(154, 194, 242, 0.14) 0%,
-      rgba(255, 255, 255, 0) 26%,
-      rgba(255, 240, 245, 0) 76%,
-      rgba(48, 36, 46, 0.16) 100%
+      rgba(154, 194, 242, 0.08) 0%,
+      rgba(255, 255, 255, 0) 24%,
+      rgba(255, 240, 245, 0) 80%,
+      rgba(34, 52, 36, 0.14) 100%
     );
 }
 
@@ -91,7 +91,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: clamp(16px, 2.6vw, 30px);
+  padding: clamp(14px, 2.2vw, 26px);
   pointer-events: none;
   will-change: opacity, transform;
   transition:
@@ -170,13 +170,13 @@
   border-color: rgba(255, 145, 180, 0.55);
 }
 
-/* 精准落在上方晴空留白处，绝不遮挡花门与牵手人物 */
+/* 宽屏下稳稳悬在花拱门上方纯净晴空区，不压雕花顶冠 */
 .opening-header-block {
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  margin-top: clamp(6px, 2.2vh, 26px);
+  margin-top: clamp(-18px, -0.6vh, 4px);
   margin-bottom: auto;
   padding: 0 16px;
   will-change: transform;
@@ -186,9 +186,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: clamp(14px, 2.4vw, 26px);
+  gap: clamp(14px, 2.2vw, 24px);
   margin: 0;
-  padding: 4px 18px;
+  padding: 2px 16px;
   animation: opening-float-soft 5.8s ease-in-out infinite;
 }
 
@@ -196,15 +196,15 @@
   font-family:
     "Noto Serif SC", "Songti SC", "STSong", "PingFang SC", "Microsoft YaHei",
     serif;
-  font-size: clamp(2.4rem, 5.6vw, 4.35rem);
+  font-size: clamp(2.25rem, 5vw, 3.95rem);
   font-weight: 700;
   letter-spacing: 0.12em;
-  line-height: 1.08;
+  line-height: 1.06;
   color: #fffefe;
   text-shadow:
     0 2px 14px rgba(145, 86, 122, 0.34),
-    0 6px 32px rgba(114, 92, 152, 0.28),
-    0 0 24px rgba(255, 240, 248, 0.65);
+    0 6px 30px rgba(114, 92, 152, 0.26),
+    0 0 22px rgba(255, 240, 248, 0.62);
 }
 
 /* 2D 唯美柔光动态爱心（支持悬停互动加速心跳） */
@@ -213,8 +213,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: clamp(46px, 6.2vw, 72px);
-  height: clamp(46px, 6.2vw, 72px);
+  width: clamp(44px, 5.6vw, 66px);
+  height: clamp(44px, 5.6vw, 66px);
   flex-shrink: 0;
   pointer-events: auto;
   transition: transform 280ms cubic-bezier(0.22, 1.4, 0.36, 1);
@@ -303,22 +303,22 @@
 }
 
 .opening-days-pill {
-  margin-top: clamp(10px, 1.8vh, 18px);
+  margin-top: clamp(8px, 1.2vh, 14px);
   display: inline-flex;
   align-items: baseline;
   justify-content: center;
-  gap: 10px;
-  padding: 9px 26px;
+  gap: 9px;
+  padding: 7px 24px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.72);
-  background: rgba(255, 255, 255, 0.44);
+  border: 1px solid rgba(255, 255, 255, 0.74);
+  background: rgba(255, 255, 255, 0.46);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow:
-    0 12px 30px rgba(128, 96, 134, 0.15),
+    0 10px 28px rgba(128, 96, 134, 0.14),
     inset 0 1px 0 rgba(255, 255, 255, 0.85);
   color: #5e3d4f;
-  font-size: clamp(0.95rem, 1.8vw, 1.16rem);
+  font-size: clamp(0.92rem, 1.6vw, 1.1rem);
   font-weight: 500;
   letter-spacing: 0.08em;
 }
@@ -326,7 +326,7 @@
 .opening-days-number {
   font-family:
     "Noto Serif SC", Georgia, "Times New Roman", serif;
-  font-size: clamp(1.75rem, 3.8vw, 2.7rem);
+  font-size: clamp(1.65rem, 3.4vw, 2.45rem);
   font-weight: 700;
   line-height: 1;
   background: linear-gradient(135deg, #e5588a 0%, #f47ba6 55%, #cf578f 100%);
@@ -336,12 +336,12 @@
 }
 
 .opening-since {
-  margin-top: 8px;
-  font-size: 0.75rem;
+  margin-top: 6px;
+  font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.26em;
-  color: rgba(255, 252, 254, 0.92);
-  text-shadow: 0 2px 10px rgba(102, 74, 108, 0.42);
+  color: rgba(255, 252, 254, 0.94);
+  text-shadow: 0 2px 10px rgba(102, 74, 108, 0.45);
 }
 
 .opening-hud-bottom {
@@ -358,15 +358,15 @@
   gap: 10px;
   padding: 9px 22px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.46);
-  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.78);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  color: #5a3a4b;
+  color: #553747;
   font-size: 0.86rem;
   font-weight: 500;
   letter-spacing: 0.14em;
-  box-shadow: 0 10px 26px rgba(72, 54, 68, 0.15);
+  box-shadow: 0 10px 26px rgba(52, 62, 50, 0.16);
   animation: opening-hint-breathe 2.8s ease-in-out infinite;
 }
 
@@ -375,7 +375,7 @@
   font-size: 0.9rem;
 }
 
-/* 由 rAF 逐帧驱动的丝滑暖光转场幕（纯 GPU opacity，零卡顿） */
+/* 由 rAF 逐帧驱动的丝滑暖光转场幕 */
 .opening-light-veil {
   position: fixed;
   inset: 0;
@@ -421,7 +421,7 @@
     transform: translateY(0);
   }
   50% {
-    transform: translateY(-6px);
+    transform: translateY(-5px);
   }
 }
 
@@ -487,7 +487,7 @@
 @keyframes opening-hint-breathe {
   0%,
   100% {
-    opacity: 0.78;
+    opacity: 0.82;
     transform: translateY(0);
   }
   50% {
@@ -502,7 +502,7 @@
   }
 
   .opening-header-block {
-    margin-top: clamp(22px, 5.5vh, 52px);
+    margin-top: clamp(18px, 4.6vh, 44px);
   }
 
   .opening-title-wrap {
@@ -510,7 +510,7 @@
   }
 
   .opening-days-pill {
-    padding: 8px 20px;
+    padding: 7px 20px;
     gap: 8px;
   }
 

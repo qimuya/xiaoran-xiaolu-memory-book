@@ -67,6 +67,54 @@ interface RippleWave {
   maxLife: number;
 }
 
+/** 静态常驻、随微风悠然斜飘并立体翻转的樱花花瓣 */
+interface DriftingPetal {
+  x: number;
+  y: number;
+  size: number;
+  depth: number;
+  vx: number;
+  vy: number;
+  waveAmp: number;
+  waveSpeed: number;
+  rotation: number;
+  rotSpeed: number;
+  flipSpeed: number;
+  phase: number;
+  alpha: number;
+}
+
+/** 随风与鼠标物理摇曳的前景草叶 */
+interface SwayGrassBlade {
+  xRatio: number;
+  height: number;
+  width: number;
+  depth: number; // 0.65 中景 ~ 1.25 近景
+  lean: number; // 自然微斜角
+  bend: number;
+  bendVel: number;
+  phase: number;
+  colorBase: string;
+  colorTip: string;
+  side: -1 | 1;
+}
+
+/** 随风与鼠标物理摇曳的精致动漫前景花朵 */
+interface SwayFlowerStem {
+  xRatio: number;
+  stemHeight: number;
+  headSize: number;
+  depth: number;
+  lean: number;
+  bend: number;
+  bendVel: number;
+  phase: number;
+  spriteIndex: number;
+  petalCooldown: number;
+  side: -1 | 1;
+  hasLeaf: boolean;
+}
+
 const HEART_PALETTES = [
   {
     fill: "rgba(255, 134, 178, 0.84)",
@@ -109,7 +157,7 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** 离屏预渲染 2D 柔光手绘爱心精灵（运行时零 shadowBlur，锁定满帧） */
+/** 离屏预渲染 2D 柔光手绘爱心精灵 */
 function createHeartSprite(
   fill: string,
   outline: string,
@@ -166,6 +214,258 @@ function createHeartSprite(
     ctx.stroke();
   }
 
+  return canvas;
+}
+
+/** 离屏预渲染 256×256 仙气精致小花精灵（洁白铃兰花串 / 柔紫粉渐变花穗 / 冰蓝樱粉勿忘我花簇 / 含苞粉白小花蕾） */
+function createFlowerSprite(
+  kind: "lily" | "lavender" | "forgetmenot" | "bellbud",
+): HTMLCanvasElement {
+  const dim = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = dim;
+  canvas.height = dim;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+
+  const c = dim / 2;
+  ctx.translate(c, c);
+
+  if (kind === "lily") {
+    // 洁白垂坠铃兰花串：弯弯翠绿细拱枝 + 3 朵晶莹半透明小铃铛花
+    ctx.translate(-12, 16);
+    ctx.strokeStyle = "#6ca85e";
+    ctx.lineWidth = 5.5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, 74);
+    ctx.bezierCurveTo(-6, 4, 24, -68, 86, -54);
+    ctx.stroke();
+
+    const bells = [
+      { bx: 18, by: -20, sc: 1.0, rot: 0.22 },
+      { bx: 50, by: -44, sc: 0.88, rot: 0.34 },
+      { bx: 82, by: -48, sc: 0.74, rot: 0.46 },
+    ];
+
+    for (const b of bells) {
+      ctx.save();
+      ctx.translate(b.bx, b.by);
+      ctx.rotate(b.rot);
+      ctx.scale(b.sc, b.sc);
+
+      // 纤细小花柄
+      ctx.strokeStyle = "#88c273";
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -16);
+      ctx.quadraticCurveTo(4, -6, 0, 4);
+      ctx.stroke();
+
+      // 铃兰花冠柔光与立体钟形花苞
+      ctx.shadowColor = "rgba(150, 178, 220, 0.32)";
+      ctx.shadowBlur = 12;
+      const bellGrad = ctx.createLinearGradient(0, 0, 0, 44);
+      bellGrad.addColorStop(0, "#e6f2e8");
+      bellGrad.addColorStop(0.28, "#ffffff");
+      bellGrad.addColorStop(0.85, "#fff8fc");
+      bellGrad.addColorStop(1, "#ffe6f0");
+      ctx.fillStyle = bellGrad;
+
+      ctx.beginPath();
+      ctx.moveTo(0, 2);
+      ctx.bezierCurveTo(-24, 4, -28, 28, -22, 42);
+      ctx.quadraticCurveTo(-14, 36, -8, 44);
+      ctx.quadraticCurveTo(0, 37, 8, 44);
+      ctx.quadraticCurveTo(14, 36, 22, 42);
+      ctx.bezierCurveTo(28, 28, 24, 4, 0, 2);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 微露暖金小花蕊
+      ctx.fillStyle = "#ffd96a";
+      ctx.beginPath();
+      ctx.arc(0, 42, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else if (kind === "lavender") {
+    // 柔紫 × 樱粉渐变修长花穗（随风摆动极有线条灵气）
+    ctx.translate(0, 18);
+    ctx.strokeStyle = "#6aa45d";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, 78);
+    ctx.quadraticCurveTo(2, 0, 0, -86);
+    ctx.stroke();
+
+    const tiers = [
+      { y: 38, spread: 24, sc: 1.05, c0: "#b58cf2", c1: "#f0dcff" },
+      { y: 14, spread: 22, sc: 1.0, c0: "#c494f5", c1: "#f6e4ff" },
+      { y: -10, spread: 19, sc: 0.92, c0: "#d89af6", c1: "#ffe8f7" },
+      { y: -34, spread: 16, sc: 0.84, c0: "#ec9ee2", c1: "#fff0f8" },
+      { y: -56, spread: 12, sc: 0.74, c0: "#f7add6", c1: "#fff6fb" },
+      { y: -76, spread: 6, sc: 0.66, c0: "#ffc2e0", c1: "#ffffff" },
+    ];
+
+    for (const t of tiers) {
+      for (const dir of [-1, 0, 1]) {
+        if (t.y < -65 && dir !== 0) continue;
+        ctx.save();
+        ctx.translate(dir * t.spread, t.y + (dir === 0 ? -5 : 0));
+        ctx.rotate(dir * 0.42);
+        ctx.scale(t.sc, t.sc);
+        ctx.shadowColor = "rgba(165, 118, 210, 0.25)";
+        ctx.shadowBlur = 8;
+
+        const g = ctx.createLinearGradient(0, 12, 0, -18);
+        g.addColorStop(0, t.c0);
+        g.addColorStop(1, t.c1);
+        ctx.fillStyle = g;
+
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 11.5, 16.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.82)";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+  } else if (kind === "forgetmenot") {
+    // 清透冰晶蓝 × 樱粉勿忘我三朵精致小星花簇
+    const florets = [
+      { fx: -30, fy: 16, sc: 0.88, c0: "#8ec5ff", c1: "#eef7ff" },
+      { fx: 32, fy: 10, sc: 0.84, c0: "#ff9ec6", c1: "#fff2f8" },
+      { fx: 2, fy: -26, sc: 1.02, c0: "#9cd0ff", c1: "#f6fbff" },
+    ];
+
+    for (const fl of florets) {
+      ctx.save();
+      ctx.translate(fl.fx, fl.fy);
+      ctx.scale(fl.sc, fl.sc);
+      ctx.shadowColor = "rgba(130, 165, 220, 0.26)";
+      ctx.shadowBlur = 9;
+
+      for (let p = 0; p < 5; p += 1) {
+        ctx.save();
+        ctx.rotate((p / 5) * Math.PI * 2 - Math.PI / 2);
+        const g = ctx.createLinearGradient(0, -4, 0, -40);
+        g.addColorStop(0, fl.c0);
+        g.addColorStop(1, fl.c1);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(0, -4);
+        ctx.bezierCurveTo(-17, -14, -18, -36, 0, -40);
+        ctx.bezierCurveTo(18, -36, 17, -14, 0, -4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffd65c";
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else {
+    // 含苞微绽的粉白小桔梗 / 郁金香花蕾（秀气灵巧）
+    ctx.translate(0, 14);
+    ctx.shadowColor = "rgba(210, 96, 140, 0.24)";
+    ctx.shadowBlur = 10;
+
+    for (const dir of [-1, 1]) {
+      ctx.save();
+      const sg = ctx.createLinearGradient(0, 32, dir * 24, -68);
+      sg.addColorStop(0, "#eb6f9e");
+      sg.addColorStop(0.55, "#ffb8d2");
+      sg.addColorStop(1, "#fff7fb");
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.moveTo(0, 32);
+      ctx.bezierCurveTo(dir * 46, 16, dir * 48, -42, dir * 22, -72);
+      ctx.bezierCurveTo(dir * 6, -58, dir * 6, -16, 0, 32);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const cg = ctx.createLinearGradient(0, 34, 0, -80);
+    cg.addColorStop(0, "#f278a7");
+    cg.addColorStop(0.48, "#ffc6dc");
+    cg.addColorStop(1, "#ffffff");
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.moveTo(0, 34);
+    ctx.bezierCurveTo(-34, 14, -32, -52, 0, -82);
+    ctx.bezierCurveTo(32, -52, 34, 14, 0, 34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // 翠绿精致小花萼
+    ctx.fillStyle = "#6ca85c";
+    ctx.beginPath();
+    ctx.moveTo(-14, 24);
+    ctx.quadraticCurveTo(0, 42, 14, 24);
+    ctx.quadraticCurveTo(0, 30, -14, 24);
+    ctx.fill();
+  }
+
+  return canvas;
+}
+
+/** 离屏预渲染柔粉樱花飘落花瓣精灵 */
+function createPetalSprite(): HTMLCanvasElement {
+  const dim = 48;
+  const canvas = document.createElement("canvas");
+  canvas.width = dim;
+  canvas.height = dim;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+
+  ctx.translate(dim / 2, dim / 2);
+  const grad = ctx.createLinearGradient(0, -14, 0, 14);
+  grad.addColorStop(0, "#fff5f9");
+  grad.addColorStop(0.5, "#ffb6d1");
+  grad.addColorStop(1, "#f27ea8");
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(0, 14);
+  ctx.bezierCurveTo(-12, 6, -12, -10, -2.5, -14);
+  ctx.lineTo(0, -10);
+  ctx.lineTo(2.5, -14);
+  ctx.bezierCurveTo(12, -10, 12, 6, 0, 14);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
   return canvas;
 }
 
@@ -232,13 +532,116 @@ function createCursorGlowSprite(): HTMLCanvasElement {
 
   const c = dim / 2;
   const grad = ctx.createRadialGradient(c, c, 0, c, c, c);
-  grad.addColorStop(0, "rgba(255, 246, 250, 0.44)");
-  grad.addColorStop(0.35, "rgba(255, 198, 224, 0.24)");
+  grad.addColorStop(0, "rgba(255, 246, 250, 0.42)");
+  grad.addColorStop(0.35, "rgba(255, 198, 224, 0.22)");
   grad.addColorStop(0.7, "rgba(255, 222, 206, 0.08)");
   grad.addColorStop(1, "rgba(255, 222, 206, 0)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, dim, dim);
   return canvas;
+}
+
+/** 创建分布于画面左下与右下（避开中间牵手人物与底部提示）的摇曳草叶与精致花朵 */
+function createForegroundMeadow(isCompact: boolean): {
+  blades: SwayGrassBlade[];
+  flowers: SwayFlowerStem[];
+} {
+  const blades: SwayGrassBlade[] = [];
+  const flowers: SwayFlowerStem[] = [];
+
+  const grassColors = [
+    { base: "#3e6c46", tip: "#8ec06b" },
+    { base: "#4c7d4d", tip: "#b5da7d" },
+    { base: "#578c52", tip: "#cde696" },
+    { base: "#365f40", tip: "#7eb063" },
+  ];
+
+  const bladeCount = isCompact ? 42 : 76;
+  for (let i = 0; i < bladeCount; i += 1) {
+    const isLeft = i % 2 === 0;
+    // 左右边缘繁茂较高，中间保持极低矮轻柔，绝不遮挡人物和提示文字
+    const edgeBias = Math.pow(Math.random(), 1.35);
+    const xRatio = isLeft
+      ? -0.02 + edgeBias * 0.42
+      : 1.02 - edgeBias * 0.42;
+    const distFromEdge = isLeft ? Math.max(0, xRatio) : Math.max(0, 1 - xRatio);
+    const edgeFactor = Math.max(0.28, 1 - distFromEdge * 2.05);
+    const palette = grassColors[i % grassColors.length];
+    const depth = 0.72 + Math.random() * 0.55;
+
+    blades.push({
+      xRatio,
+      height: (38 + Math.random() * 82) * edgeFactor * (isCompact ? 0.75 : 1),
+      width: (2.4 + Math.random() * 3.4) * depth * (isCompact ? 0.82 : 1),
+      depth,
+      lean: (isLeft ? 1 : -1) * (0.04 + Math.random() * 0.2) + (Math.random() - 0.5) * 0.12,
+      bend: 0,
+      bendVel: 0,
+      phase: Math.random() * Math.PI * 2,
+      colorBase: palette.base,
+      colorTip: palette.tip,
+      side: isLeft ? -1 : 1,
+    });
+  }
+
+  // 按深度排序，远草先画、近草后画
+  blades.sort((a, b) => a.depth - b.depth);
+
+  // 低矮秀气的仙气小花布局（高度压在 46~112px，尺寸 28~52px，精致点缀下沿，绝不抢中间门与人物）
+  const flowerSlots: Array<{
+    xRatio: number;
+    h: number;
+    size: number;
+    spriteIndex: number;
+    depth: number;
+  }> = [
+    // 左下秀气仙气花丛（0: 铃兰花串, 1: 柔紫粉花穗, 2: 冰蓝樱粉勿忘我, 3: 粉白小花苞）
+    { xRatio: 0.025, h: 98, size: 52, spriteIndex: 1, depth: 1.18 },
+    { xRatio: 0.068, h: 86, size: 50, spriteIndex: 0, depth: 1.14 },
+    { xRatio: 0.112, h: 72, size: 42, spriteIndex: 2, depth: 1.06 },
+    { xRatio: 0.155, h: 108, size: 46, spriteIndex: 1, depth: 1.02 },
+    { xRatio: 0.198, h: 68, size: 38, spriteIndex: 3, depth: 0.96 },
+    { xRatio: 0.242, h: 82, size: 44, spriteIndex: 0, depth: 0.92 },
+    { xRatio: 0.288, h: 56, size: 34, spriteIndex: 2, depth: 0.86 },
+    { xRatio: 0.332, h: 46, size: 28, spriteIndex: 3, depth: 0.82 },
+    { xRatio: 0.048, h: 54, size: 38, spriteIndex: 2, depth: 1.2 },
+    { xRatio: 0.134, h: 52, size: 36, spriteIndex: 3, depth: 1.15 },
+    // 右下秀气仙气花丛
+    { xRatio: 0.975, h: 102, size: 52, spriteIndex: 1, depth: 1.18 },
+    { xRatio: 0.932, h: 84, size: 50, spriteIndex: 0, depth: 1.14 },
+    { xRatio: 0.886, h: 74, size: 42, spriteIndex: 2, depth: 1.06 },
+    { xRatio: 0.842, h: 110, size: 46, spriteIndex: 1, depth: 1.02 },
+    { xRatio: 0.798, h: 66, size: 38, spriteIndex: 3, depth: 0.96 },
+    { xRatio: 0.754, h: 80, size: 44, spriteIndex: 0, depth: 0.92 },
+    { xRatio: 0.708, h: 54, size: 34, spriteIndex: 2, depth: 0.86 },
+    { xRatio: 0.665, h: 46, size: 28, spriteIndex: 3, depth: 0.82 },
+    { xRatio: 0.952, h: 56, size: 38, spriteIndex: 2, depth: 1.2 },
+    { xRatio: 0.864, h: 50, size: 36, spriteIndex: 3, depth: 1.15 },
+  ];
+
+  for (const slot of flowerSlots) {
+    if (isCompact && slot.xRatio > 0.24 && slot.xRatio < 0.76) {
+      continue;
+    }
+    const isLeft = slot.xRatio < 0.5;
+    flowers.push({
+      xRatio: slot.xRatio,
+      stemHeight: slot.h * (isCompact ? 0.74 : 1),
+      headSize: slot.size * (isCompact ? 0.78 : 1),
+      depth: slot.depth,
+      lean: (isLeft ? 1 : -1) * (0.04 + Math.random() * 0.08),
+      bend: 0,
+      bendVel: 0,
+      phase: Math.random() * Math.PI * 2,
+      spriteIndex: slot.spriteIndex,
+      petalCooldown: 0,
+      side: isLeft ? -1 : 1,
+      hasLeaf: slot.spriteIndex !== 0,
+    });
+  }
+
+  flowers.sort((a, b) => a.depth - b.depth);
+  return { blades, flowers };
 }
 
 function SweetHeart2DIcon({
@@ -375,10 +778,17 @@ export function OpeningScene({
       return;
     }
 
-    // 一次性离屏预渲染全部 2D 精灵贴图（极速 60~120fps 的关键）
+    // 一次性离屏预渲染全部 Retina 2D 精灵贴图（爱心 + 4种精致花朵 + 飘落花瓣 + 星芒 + 光斑）
     const heartSprites = HEART_PALETTES.map((p) =>
       createHeartSprite(p.fill, p.outline, p.glow, p.kind),
     );
+    const flowerSprites = [
+      createFlowerSprite("lily"),
+      createFlowerSprite("lavender"),
+      createFlowerSprite("forgetmenot"),
+      createFlowerSprite("bellbud"),
+    ];
+    const petalSprite = createPetalSprite();
     const sparkleSprites = [
       createSparkleSprite("rgba(255, 220, 236, 0.72)"),
       createSparkleSprite("rgba(255, 240, 206, 0.72)"),
@@ -408,25 +818,26 @@ export function OpeningScene({
     resize();
 
     const isCompact = width < 768;
-    const heartCount = isCompact ? 26 : 44;
-    const moteCount = isCompact ? 32 : 56;
+    const heartCount = isCompact ? 40 : 68;
+    const moteCount = isCompact ? 38 : 64;
+    const meadow = createForegroundMeadow(isCompact);
 
     const createHeart = (randomY: boolean): AmbientHeart => {
-      const depth = 0.38 + Math.random() * 0.62;
+      const depth = 0.36 + Math.random() * 0.64;
       return {
         x: Math.random() * width,
         y: randomY ? Math.random() * height : height + 36 + Math.random() * 70,
         vx: 0,
         vy: 0,
-        size: (18 + Math.random() * 24) * depth,
+        size: (18 + Math.random() * 26) * depth,
         depth,
-        speedY: (22 + Math.random() * 34) * depth,
-        swayAmp: (12 + Math.random() * 26) * depth,
-        swaySpeed: 0.55 + Math.random() * 0.8,
-        rotation: (Math.random() - 0.5) * 0.4,
-        rotSpeed: (Math.random() - 0.5) * 0.45,
+        speedY: (38 + Math.random() * 48) * depth,
+        swayAmp: (15 + Math.random() * 28) * depth,
+        swaySpeed: 0.78 + Math.random() * 0.95,
+        rotation: (Math.random() - 0.5) * 0.45,
+        rotSpeed: (Math.random() - 0.5) * 0.62,
         phase: Math.random() * Math.PI * 2,
-        alpha: (0.42 + Math.random() * 0.42) * (0.55 + depth * 0.45),
+        alpha: (0.46 + Math.random() * 0.4) * (0.58 + depth * 0.42),
         glowBoost: 0,
         spriteIndex: Math.floor(Math.random() * heartSprites.length),
       };
@@ -444,7 +855,7 @@ export function OpeningScene({
         speedY: (10 + Math.random() * 18) * depth,
         driftX: (Math.random() - 0.5) * 14,
         phase: Math.random() * Math.PI * 2,
-        alpha: 0.3 + Math.random() * 0.5,
+        alpha: 0.3 + Math.random() * 0.48,
         spriteIndex: Math.floor(Math.random() * bokehSprites.length),
       };
     };
@@ -455,33 +866,88 @@ export function OpeningScene({
     const motes: AmbientMote[] = Array.from({ length: moteCount }, () =>
       createMote(),
     );
+    const driftingPetalCount = isCompact ? 12 : 20;
+    const createDriftingPetal = (initialRandom: boolean): DriftingPetal => {
+      const depth = 0.5 + Math.random() * 0.65;
+      const startFromArch = Math.random() < 0.36;
+      const x = initialRandom
+        ? Math.random() * width
+        : startFromArch
+          ? width * (0.34 + Math.random() * 0.32)
+          : -30 - Math.random() * 60;
+      const y = initialRandom
+        ? height * (0.14 + Math.random() * 0.8)
+        : startFromArch
+          ? height * (0.28 + Math.random() * 0.28)
+          : height * (0.32 + Math.random() * 0.62);
+      return {
+        x,
+        y,
+        size: (14 + Math.random() * 13) * depth,
+        depth,
+        vx: (38 + Math.random() * 42) * depth,
+        vy: (-16 + Math.random() * 28) * depth,
+        waveAmp: 18 + Math.random() * 24,
+        waveSpeed: 1.1 + Math.random() * 1.1,
+        rotation: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 1.8,
+        flipSpeed: 1.6 + Math.random() * 2.0,
+        phase: Math.random() * Math.PI * 2,
+        alpha: 0.62 + Math.random() * 0.32,
+      };
+    };
+    const driftingPetals: DriftingPetal[] = Array.from(
+      { length: driftingPetalCount },
+      () => createDriftingPetal(true),
+    );
     const trails: TrailParticle[] = [];
     const ripples: RippleWave[] = [];
+
+    const spawnPetal = (x: number, y: number, windVx: number) => {
+      trails.push({
+        x,
+        y,
+        vx: windVx * 0.45 + (Math.random() - 0.5) * 55,
+        vy: -50 - Math.random() * 65,
+        size: 13 + Math.random() * 11,
+        rotation: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 4.2,
+        life: 0,
+        maxLife: 1.2 + Math.random() * 0.7,
+        sprite: petalSprite,
+      });
+      if (trails.length > 170) {
+        trails.splice(0, trails.length - 170);
+      }
+    };
 
     const spawnBurst = (x: number, y: number, count = 18) => {
       ripples.push({ x, y, life: 0, maxLife: 0.78 });
       for (let i = 0; i < count; i += 1) {
         const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
         const speed = 75 + Math.random() * 175;
-        const useHeart = i % 3 !== 0;
-        const sprite = useHeart
-          ? heartSprites[Math.floor(Math.random() * heartSprites.length)]
-          : sparkleSprites[Math.floor(Math.random() * sparkleSprites.length)];
+        const mod = i % 4;
+        const sprite =
+          mod === 0
+            ? sparkleSprites[Math.floor(Math.random() * sparkleSprites.length)]
+            : mod === 1
+              ? petalSprite
+              : heartSprites[Math.floor(Math.random() * heartSprites.length)];
         trails.push({
           x,
           y,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed - 28,
-          size: useHeart ? 16 + Math.random() * 16 : 14 + Math.random() * 14,
+          size: mod === 0 ? 14 + Math.random() * 14 : 15 + Math.random() * 15,
           rotation: (Math.random() - 0.5) * 0.8,
-          rotSpeed: (Math.random() - 0.5) * 2.8,
+          rotSpeed: (Math.random() - 0.5) * 3.0,
           life: 0,
-          maxLife: 0.62 + Math.random() * 0.45,
+          maxLife: 0.65 + Math.random() * 0.5,
           sprite,
         });
       }
-      if (trails.length > 160) {
-        trails.splice(0, trails.length - 160);
+      if (trails.length > 170) {
+        trails.splice(0, trails.length - 170);
       }
     };
 
@@ -491,6 +957,8 @@ export function OpeningScene({
       active: false,
       x: width / 2,
       y: height / 2,
+      vx: 0,
+      vy: 0,
       smoothX: width / 2,
       smoothY: height / 2,
       normX: 0,
@@ -499,12 +967,19 @@ export function OpeningScene({
       smoothNormY: 0,
       lastTrailX: width / 2,
       lastTrailY: height / 2,
+      lastMoveX: width / 2,
+      lastMoveY: height / 2,
       glowOpacity: 0,
     };
 
     const handlePointerMove = (event: PointerEvent) => {
       const px = event.clientX;
       const py = event.clientY;
+      pointer.vx = Math.max(-900, Math.min(900, (px - pointer.lastMoveX) * 28));
+      pointer.vy = Math.max(-900, Math.min(900, (py - pointer.lastMoveY) * 28));
+      pointer.lastMoveX = px;
+      pointer.lastMoveY = py;
+
       pointer.active = true;
       pointer.x = px;
       pointer.y = py;
@@ -519,11 +994,11 @@ export function OpeningScene({
       const dy = py - pointer.lastTrailY;
       const dist = Math.hypot(dx, dy);
 
-      if (dist >= 9) {
+      if (dist >= 10) {
         pointer.lastTrailX = px;
         pointer.lastTrailY = py;
 
-        const spawnCount = dist > 32 ? 2 : 1;
+        const spawnCount = dist > 34 ? 2 : 1;
         for (let i = 0; i < spawnCount; i += 1) {
           const isHeart = Math.random() < 0.52;
           const sprite = isHeart
@@ -532,9 +1007,9 @@ export function OpeningScene({
           trails.push({
             x: px + (Math.random() - 0.5) * 14,
             y: py + (Math.random() - 0.5) * 14,
-            vx: dx * 0.9 + (Math.random() - 0.5) * 36,
-            vy: dy * 0.7 - 26 - Math.random() * 28,
-            size: isHeart ? 12 + Math.random() * 14 : 11 + Math.random() * 13,
+            vx: dx * 0.85 + (Math.random() - 0.5) * 34,
+            vy: dy * 0.65 - 24 - Math.random() * 26,
+            size: isHeart ? 12 + Math.random() * 14 : 11 + Math.random() * 12,
             rotation: (Math.random() - 0.5) * 0.7,
             rotSpeed: (Math.random() - 0.5) * 2.2,
             life: 0,
@@ -543,8 +1018,8 @@ export function OpeningScene({
           });
         }
 
-        if (trails.length > 140) {
-          trails.splice(0, trails.length - 140);
+        if (trails.length > 150) {
+          trails.splice(0, trails.length - 150);
         }
       }
     };
@@ -570,10 +1045,12 @@ export function OpeningScene({
       const elapsed = (now - startTime) / 1000;
 
       const lerpFactor = 1 - Math.exp(-dt * 6.5);
-      pointer.smoothX += (pointer.x - pointer.smoothX) * (1 - Math.exp(-dt * 12));
-      pointer.smoothY += (pointer.y - pointer.smoothY) * (1 - Math.exp(-dt * 12));
+      pointer.smoothX += (pointer.x - pointer.smoothX) * (1 - Math.exp(-dt * 14));
+      pointer.smoothY += (pointer.y - pointer.smoothY) * (1 - Math.exp(-dt * 14));
       pointer.smoothNormX += (pointer.normX - pointer.smoothNormX) * lerpFactor;
       pointer.smoothNormY += (pointer.normY - pointer.smoothNormY) * lerpFactor;
+      pointer.vx *= Math.exp(-dt * 8);
+      pointer.vy *= Math.exp(-dt * 8);
       pointer.glowOpacity +=
         ((pointer.active && !transitionRef.current.active ? 1 : 0) -
           pointer.glowOpacity) *
@@ -593,19 +1070,14 @@ export function OpeningScene({
         );
         warpEased = easeInOutCubic(warpProgress);
 
-        // 纯 GPU 单一矩阵推进：模拟丝滑穿过花门走进画里（完全复刻 3D 镜头推进的顺滑度）
+        // 纯 2D GPU 推进：极高锐度 + 满帧丝滑穿门
         if (sceneLayerRef.current) {
-          const scale = 1.0 + warpEased * 0.64;
-          const tx = -pointer.smoothNormX * 18 * (1 - warpEased);
-          const ty =
-            -pointer.smoothNormY * 12 * (1 - warpEased) - warpEased * 18;
-          const rotY = pointer.smoothNormX * 2.2 * (1 - warpEased);
-          const rotX = -pointer.smoothNormY * 1.6 * (1 - warpEased);
-          sceneLayerRef.current.style.transform = `perspective(1200px) translate3d(${tx.toFixed(
+          const scale = 1.0 + warpEased * 0.58;
+          const tx = -pointer.smoothNormX * 14 * (1 - warpEased);
+          const ty = -pointer.smoothNormY * 8 * (1 - warpEased) - warpEased * 16;
+          sceneLayerRef.current.style.transform = `translate3d(${tx.toFixed(
             2,
-          )}px, ${ty.toFixed(2)}px, 0) rotateX(${rotX.toFixed(
-            2,
-          )}deg) rotateY(${rotY.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+          )}px, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
         }
 
         if (portalGlowRef.current) {
@@ -614,7 +1086,7 @@ export function OpeningScene({
             3,
           )})`;
           portalGlowRef.current.style.opacity = String(
-            Math.min(1, 0.62 + warpEased * 0.55),
+            Math.min(1, 0.58 + warpEased * 0.55),
           );
         }
 
@@ -629,34 +1101,28 @@ export function OpeningScene({
           return;
         }
       } else {
-        // 平时缓慢电影呼吸微运镜 + 2.5D 立体透视视差（全部合一，零 CSS transition 打架）
-        const kenBurnsScale = 1.018 + Math.sin(elapsed * 0.36) * 0.018;
+        // 无 3D rotate 模糊：纯 2D 精准平移 + 极克制微呼吸（1.00 ~ 1.012），保持 2.7K 锐利画质
+        const breatheScale = 1.006 + Math.sin(elapsed * 0.34) * 0.006;
         if (sceneLayerRef.current) {
-          const tx = -pointer.smoothNormX * 20;
-          const ty = -pointer.smoothNormY * 12;
-          const rotY = pointer.smoothNormX * 2.4;
-          const rotX = -pointer.smoothNormY * 1.7;
-          sceneLayerRef.current.style.transform = `perspective(1200px) translate3d(${tx.toFixed(
+          const tx = -pointer.smoothNormX * 14;
+          const ty = -pointer.smoothNormY * 8;
+          sceneLayerRef.current.style.transform = `translate3d(${tx.toFixed(
             2,
-          )}px, ${ty.toFixed(2)}px, 0) rotateX(${rotX.toFixed(
-            2,
-          )}deg) rotateY(${rotY.toFixed(2)}deg) scale(${kenBurnsScale.toFixed(
-            4,
-          )})`;
+          )}px, ${ty.toFixed(2)}px, 0) scale(${breatheScale.toFixed(4)})`;
         }
 
         if (headerLayerRef.current) {
-          const hx = pointer.smoothNormX * 10;
-          const hy = pointer.smoothNormY * 6;
+          const hx = pointer.smoothNormX * 8;
+          const hy = pointer.smoothNormY * 5;
           headerLayerRef.current.style.transform = `translate3d(${hx.toFixed(
             2,
           )}px, ${hy.toFixed(2)}px, 0)`;
         }
 
         if (portalGlowRef.current) {
-          const breatheScale = 0.96 + Math.sin(elapsed * 1.25) * 0.08;
-          const breatheOpacity = 0.54 + Math.sin(elapsed * 1.25) * 0.24;
-          portalGlowRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${breatheScale.toFixed(
+          const breatheGlow = 0.96 + Math.sin(elapsed * 1.25) * 0.07;
+          const breatheOpacity = 0.48 + Math.sin(elapsed * 1.25) * 0.2;
+          portalGlowRef.current.style.transform = `translate3d(-50%, -50%, 0) scale(${breatheGlow.toFixed(
             3,
           )})`;
           portalGlowRef.current.style.opacity = breatheOpacity.toFixed(3);
@@ -665,12 +1131,12 @@ export function OpeningScene({
 
       ctx.clearRect(0, 0, width, height);
 
-      // 1. 鼠标柔光追光晕（光学镜头氛围）
+      // 1. 鼠标柔光追光晕
       if (pointer.glowOpacity > 0.01) {
         ctx.save();
         ctx.globalCompositeOperation = "screen";
-        ctx.globalAlpha = pointer.glowOpacity * 0.72;
-        const glowSize = isCompact ? 180 : 260;
+        ctx.globalAlpha = pointer.glowOpacity * 0.68;
+        const glowSize = isCompact ? 180 : 250;
         ctx.drawImage(
           cursorGlowSprite,
           pointer.smoothX - glowSize / 2,
@@ -681,7 +1147,7 @@ export function OpeningScene({
         ctx.restore();
       }
 
-      // 2. 散景微光粒子（支持鼠标轻风拨动 + 点击穿越放射飞掠）
+      // 2. 散景微光粒子
       for (const m of motes) {
         if (transitionRef.current.active) {
           const dx = m.x - portalCenterX;
@@ -719,8 +1185,8 @@ export function OpeningScene({
         }
 
         const twinkle = 0.55 + 0.45 * Math.sin(elapsed * 2.2 + m.phase);
-        const px = m.x - pointer.smoothNormX * 26 * m.depth * (1 - warpEased);
-        const py = m.y - pointer.smoothNormY * 16 * m.depth * (1 - warpEased);
+        const px = m.x - pointer.smoothNormX * 22 * m.depth * (1 - warpEased);
+        const py = m.y - pointer.smoothNormY * 14 * m.depth * (1 - warpEased);
         const drawSize = m.size * (1 + warpEased * 0.9 * m.depth);
 
         ctx.globalAlpha = Math.max(
@@ -736,7 +1202,7 @@ export function OpeningScene({
         );
       }
 
-      // 3. 漫天 2D 柔光手绘爱心（鼠标轻风互动拨开 + 点击穿越拱门时从镜头两侧呼啸掠过）
+      // 3. 漫天 2D 柔光手绘爱心
       for (let i = 0; i < hearts.length; i += 1) {
         const h = hearts[i];
 
@@ -783,15 +1249,17 @@ export function OpeningScene({
         const swayX =
           Math.sin(elapsed * h.swaySpeed + h.phase) * h.swayAmp * (1 - warpEased);
         const px =
-          h.x + swayX - pointer.smoothNormX * 38 * h.depth * (1 - warpEased);
-        const py = h.y - pointer.smoothNormY * 22 * h.depth * (1 - warpEased);
+          h.x + swayX - pointer.smoothNormX * 34 * h.depth * (1 - warpEased);
+        const py = h.y - pointer.smoothNormY * 20 * h.depth * (1 - warpEased);
 
         const edgeFade = transitionRef.current.active
           ? 1
           : Math.min(1, (height - h.y + 44) / 110) *
             Math.min(1, (h.y + 36) / 115);
+        const breath = 1 + Math.sin(elapsed * 2.4 + h.phase) * 0.075;
         const drawSize =
           h.size *
+          breath *
           (1 + h.glowBoost * 0.24) *
           (1 + warpEased * 1.35 * h.depth);
         const alpha = Math.min(
@@ -815,7 +1283,278 @@ export function OpeningScene({
         ctx.restore();
       }
 
-      // 4. 鼠标指尖星尘 / 2D 小爱心拖尾 & 点击迸发粒子
+      // 3.5 静态常驻、随微风斜向飘过屏幕并 3D 立体翻转的柔粉樱花瓣
+      for (let i = 0; i < driftingPetals.length; i += 1) {
+        const dp = driftingPetals[i];
+        if (transitionRef.current.active) {
+          const dx = dp.x - portalCenterX;
+          const dy = dp.y - portalCenterY;
+          const rush = (2.8 + warpEased * 11) * dp.depth * dt;
+          dp.x += dx * rush;
+          dp.y += dy * rush;
+        } else {
+          const breezeGust =
+            1 + 0.45 * Math.max(0, Math.sin(elapsed * 0.9 - dp.x * 0.003));
+          dp.x += dp.vx * breezeGust * dt;
+          dp.y +=
+            (dp.vy + Math.sin(elapsed * dp.waveSpeed + dp.phase) * dp.waveAmp) *
+            dt;
+          dp.rotation += dp.rotSpeed * dt;
+
+          if (pointer.active) {
+            const dx = dp.x - pointer.smoothX;
+            const dy = dp.y - pointer.smoothY;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < 22500 && distSq > 1) {
+              const dist = Math.sqrt(distSq);
+              const push = (1 - dist / 150) * 190 * dp.depth;
+              dp.x += (dx / dist) * push * dt;
+              dp.y += (dy / dist) * push * dt;
+            }
+          }
+
+          if (dp.x > width + 50 || dp.y < -50 || dp.y > height + 50) {
+            driftingPetals[i] = createDriftingPetal(false);
+            continue;
+          }
+        }
+
+        const px =
+          dp.x - pointer.smoothNormX * 30 * dp.depth * (1 - warpEased);
+        const py =
+          dp.y - pointer.smoothNormY * 18 * dp.depth * (1 - warpEased);
+        const flipScale =
+          0.32 + 0.68 * Math.abs(Math.cos(elapsed * dp.flipSpeed + dp.phase));
+        const drawSize = dp.size * (1 + warpEased * 1.1 * dp.depth);
+
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(dp.rotation);
+        ctx.scale(1, flipScale);
+        ctx.globalAlpha = dp.alpha * (1 - warpEased * 0.25);
+        ctx.drawImage(
+          petalSprite,
+          -drawSize / 2,
+          -drawSize / 2,
+          drawSize,
+          drawSize,
+        );
+        ctx.restore();
+      }
+
+      // 4. 前景随风 & 随鼠标物理摇曳的草地与秀气仙气小花（明显阵风波浪 + 点击穿门向两侧分开）
+      const globalMouseWind = pointer.smoothNormX * 0.16 + (pointer.vx / 900) * 0.22;
+      const meadowBaseY = height + 8 + warpEased * 95;
+      const meadowAlpha = Math.max(0, 1 - smoothstep(0.55, 0.96, warpProgress));
+
+      if (meadowAlpha > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = meadowAlpha;
+
+        // 4a. 绘制柔性弯曲摇曳草叶（带从左向右传递的明显阵风起伏）
+        for (const blade of meadow.blades) {
+          const parallaxX = -pointer.smoothNormX * 26 * blade.depth;
+          const warpSpreadX = blade.side * warpEased * width * 0.22 * blade.depth;
+          const baseX = blade.xRatio * width + parallaxX + warpSpreadX;
+          const baseY = meadowBaseY;
+
+          // 常驻柔风 + 从左往右扫过草坡的周期性阵风波（肉眼清晰可见）
+          const travelingGust =
+            Math.pow(
+              Math.max(0, Math.sin(elapsed * 1.15 - blade.xRatio * 4.2)),
+              2,
+            ) * 0.26;
+          const windWave =
+            Math.sin(elapsed * 1.9 - blade.xRatio * 7.2 + blade.phase) * 0.22 +
+            Math.sin(elapsed * 3.1 + blade.phase) * 0.08 +
+            travelingGust;
+          let targetBend = blade.lean + windWave + globalMouseWind * blade.depth * 0.7;
+
+          // 鼠标直接拂过草叶时的弹性弯折互动
+          if (pointer.active && !transitionRef.current.active) {
+            const tipApproxY = baseY - blade.height * 0.72;
+            const dx = baseX - pointer.smoothX;
+            const dy = tipApproxY - pointer.smoothY;
+            const dist = Math.hypot(dx, dy);
+            const radius = 200;
+            if (dist < radius) {
+              const influence = Math.pow(1 - dist / radius, 1.5);
+              const pushDir =
+                Math.abs(pointer.vx) > 25
+                  ? Math.sign(pointer.vx)
+                  : dx >= 0
+                    ? 1
+                    : -1;
+              targetBend +=
+                pushDir * influence * (0.52 + Math.min(0.42, Math.abs(pointer.vx) / 700));
+            }
+          }
+
+          // 更高的弹性灵敏度，完整传递微风阵浪幅度
+          const stiffness = 34;
+          const damping = 5.0;
+          const accel = (targetBend - blade.bend) * stiffness - blade.bendVel * damping;
+          blade.bendVel += accel * dt;
+          blade.bend += blade.bendVel * dt;
+
+          const h = blade.height * (1 + warpEased * 0.35);
+          const tipX = baseX + Math.sin(blade.bend) * h;
+          const tipY = baseY - Math.cos(blade.bend * 0.78) * h;
+          const ctrlX = baseX + Math.sin(blade.bend * 0.45) * h * 0.52;
+          const ctrlY = baseY - h * 0.56;
+
+          const grad = ctx.createLinearGradient(baseX, baseY, tipX, tipY);
+          grad.addColorStop(0, blade.colorBase);
+          grad.addColorStop(1, blade.colorTip);
+
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(baseX - blade.width, baseY);
+          ctx.quadraticCurveTo(
+            ctrlX - blade.width * 0.45,
+            ctrlY,
+            tipX,
+            tipY,
+          );
+          ctx.quadraticCurveTo(
+            ctrlX + blade.width * 0.45,
+            ctrlY,
+            baseX + blade.width,
+            baseY,
+          );
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // 4b. 绘制摇曳细茎与秀气仙气小花（铃兰/薰衣草/勿忘我/花蕾）
+        for (const flower of meadow.flowers) {
+          flower.petalCooldown = Math.max(0, flower.petalCooldown - dt);
+
+          const parallaxX = -pointer.smoothNormX * 32 * flower.depth;
+          const warpSpreadX = flower.side * warpEased * width * 0.26 * flower.depth;
+          const baseX = flower.xRatio * width + parallaxX + warpSpreadX;
+          const baseY = meadowBaseY;
+
+          const travelingGust =
+            Math.pow(
+              Math.max(0, Math.sin(elapsed * 1.15 - flower.xRatio * 4.2)),
+              2,
+            ) * 0.28;
+          const windWave =
+            Math.sin(elapsed * 1.75 - flower.xRatio * 6.5 + flower.phase) * 0.24 +
+            Math.sin(elapsed * 2.9 + flower.phase) * 0.08 +
+            travelingGust;
+          let targetBend =
+            flower.lean + windWave + globalMouseWind * flower.depth * 0.75;
+
+          let brushedHard = false;
+          const h = flower.stemHeight * (1 + warpEased * 0.38);
+          const estHeadX = baseX + Math.sin(flower.bend) * h;
+          const estHeadY = baseY - Math.cos(flower.bend * 0.8) * h;
+
+          if (pointer.active && !transitionRef.current.active) {
+            const dx = estHeadX - pointer.smoothX;
+            const dy = estHeadY - pointer.smoothY;
+            const dist = Math.hypot(dx, dy);
+            const radius = 190;
+            if (dist < radius) {
+              const influence = Math.pow(1 - dist / radius, 1.45);
+              const pushDir =
+                Math.abs(pointer.vx) > 25
+                  ? Math.sign(pointer.vx)
+                  : dx >= 0
+                    ? 1
+                    : -1;
+              targetBend +=
+                pushDir *
+                influence *
+                (0.56 + Math.min(0.45, Math.abs(pointer.vx) / 680));
+
+              if (dist < 100 && Math.abs(pointer.vx) > 70 && flower.petalCooldown <= 0) {
+                brushedHard = true;
+                flower.petalCooldown = 0.7;
+              }
+            }
+          }
+
+          const stiffness = 30;
+          const damping = 4.3;
+          const accel = (targetBend - flower.bend) * stiffness - flower.bendVel * damping;
+          flower.bendVel += accel * dt;
+          flower.bend += flower.bendVel * dt;
+
+          const headX = baseX + Math.sin(flower.bend) * h;
+          const headY = baseY - Math.cos(flower.bend * 0.82) * h;
+          const ctrlX = baseX + Math.sin(flower.bend * 0.42) * h * 0.54;
+          const ctrlY = baseY - h * 0.55;
+
+          if (brushedHard) {
+            spawnPetal(headX, headY, pointer.vx);
+            if (Math.random() > 0.4) {
+              spawnPetal(headX + (Math.random() - 0.5) * 14, headY, pointer.vx * 0.8);
+            }
+          }
+
+          // 纤细秀气柔绿花茎
+          const stemGrad = ctx.createLinearGradient(baseX, baseY, headX, headY);
+          stemGrad.addColorStop(0, "#3b6941");
+          stemGrad.addColorStop(0.65, "#6ba35a");
+          stemGrad.addColorStop(1, "#98ca74");
+          ctx.strokeStyle = stemGrad;
+          ctx.lineWidth = Math.max(1.8, 2.4 * flower.depth);
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(baseX, baseY);
+          ctx.quadraticCurveTo(ctrlX, ctrlY, headX, headY);
+          ctx.stroke();
+
+          // 秀气双弧小嫩叶
+          if (flower.hasLeaf) {
+            const leaf1X = baseX * 0.42 + ctrlX * 0.48 + headX * 0.1;
+            const leaf1Y = baseY * 0.42 + ctrlY * 0.48 + headY * 0.1;
+            const leaf2X = baseX * 0.18 + ctrlX * 0.56 + headX * 0.26;
+            const leaf2Y = baseY * 0.18 + ctrlY * 0.56 + headY * 0.26;
+
+            for (const [lx, ly, dir, sc] of [
+              [leaf1X, leaf1Y, flower.side, 0.72],
+              [leaf2X, leaf2Y, -flower.side, 0.56],
+            ] as const) {
+              ctx.save();
+              ctx.translate(lx, ly);
+              ctx.rotate(flower.bend * 0.68 + dir * 0.76);
+              const lGrad = ctx.createLinearGradient(0, 0, dir * 28 * sc, 0);
+              lGrad.addColorStop(0, "#4d824d");
+              lGrad.addColorStop(1, "#9fd17a");
+              ctx.fillStyle = lGrad;
+              ctx.beginPath();
+              ctx.moveTo(0, 0);
+              ctx.quadraticCurveTo(dir * 14 * sc, -8 * sc, dir * 28 * sc, -2 * sc);
+              ctx.quadraticCurveTo(dir * 14 * sc, 7 * sc, 0, 0);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+
+          // 精致 2x 离屏动漫花头（随花茎角度自然轻转）
+          const drawHeadSize = flower.headSize * (1 + warpEased * 0.45);
+          ctx.save();
+          ctx.translate(headX, headY);
+          ctx.rotate(flower.bend * 0.85 + Math.sin(elapsed * 1.4 + flower.phase) * 0.06);
+          ctx.drawImage(
+            flowerSprites[flower.spriteIndex],
+            -drawHeadSize / 2,
+            -drawHeadSize / 2,
+            drawHeadSize,
+            drawHeadSize,
+          );
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // 5. 鼠标指尖星尘 / 2D 小爱心拖尾 & 被拂落的柔粉樱花瓣
       for (let i = trails.length - 1; i >= 0; i -= 1) {
         const p = trails[i];
         p.life += dt;
@@ -825,14 +1564,14 @@ export function OpeningScene({
         }
 
         const t = p.life / p.maxLife;
-        p.vx *= Math.exp(-dt * 2.6);
-        p.vy = p.vy * Math.exp(-dt * 2.2) - 12 * dt; // 轻盈上升微浮力
-        p.x += p.vx * dt;
+        p.vx *= Math.exp(-dt * 2.2);
+        p.vy = p.vy * Math.exp(-dt * 2.0) - 10 * dt;
+        p.x += p.vx * dt + Math.sin(elapsed * 3.5 + i) * 14 * dt;
         p.y += p.vy * dt;
         p.rotation += p.rotSpeed * dt;
 
         const scale =
-          t < 0.2 ? 0.5 + (t / 0.2) * 0.65 : 1.15 - ((t - 0.2) / 0.8) * 0.5;
+          t < 0.2 ? 0.5 + (t / 0.2) * 0.65 : 1.15 - ((t - 0.2) / 0.8) * 0.45;
         const drawSize = p.size * scale;
         const alpha = (1 - t) * (1 - t) * 0.95;
 
@@ -850,7 +1589,7 @@ export function OpeningScene({
         ctx.restore();
       }
 
-      // 5. 点击星光涟漪环（Canvas 渲染，顺滑无 DOM 重排）
+      // 6. 点击星光涟漪环
       for (let i = ripples.length - 1; i >= 0; i -= 1) {
         const r = ripples[i];
         r.life += dt;
@@ -900,21 +1639,21 @@ export function OpeningScene({
       onClick={handleStageClick}
       onKeyDown={handleStageKeyDown}
     >
-      {/* 单一 GPU 合成层的 2D 唯美动漫风插画与拱门柔光 */}
+      {/* 纯 2D 高清 2.7K 动漫电影风插画与拱门柔光层 */}
       <div
         ref={sceneLayerRef}
         className="opening-scene-viewport"
         aria-hidden="true"
       >
         <img
-          src="/images/opening-couple-2d.jpg"
+          src="/images/opening-couple-2d.jpg?v=2"
           alt=""
           className="opening-artwork"
         />
         <div ref={portalGlowRef} className="opening-portal-glow" />
       </div>
 
-      {/* 满帧离屏精灵 2D 柔光爱心、鼠标拖尾与穿越飞掠 Canvas */}
+      {/* Retina 超清 2D 动效层：随风随鼠标摇曳花海草地 + 漂浮爱心 + 鼠标星尘与花瓣 */}
       <canvas ref={canvasRef} className="opening-canvas" aria-hidden="true" />
       <div className="opening-vignette" aria-hidden="true" />
 
