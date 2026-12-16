@@ -18,14 +18,31 @@ interface TopNavProps {
   user: User;
   displayName?: string | null;
   onSignOut: () => void;
+  onReplayOpening?: () => void;
 }
 
-export function TopNav({ title, user, displayName, onSignOut }: TopNavProps) {
+export function TopNav({
+  title,
+  user,
+  displayName,
+  onSignOut,
+  onReplayOpening,
+}: TopNavProps) {
   const navTitle = title.replace(/\s*&\s*/g, " ♥ ");
 
   return (
     <nav className="top-nav" aria-label="页面导航">
-      <a className="nav-brand" href="#home">
+      <a
+        className="nav-brand"
+        href="#home"
+        onClick={(event) => {
+          if (onReplayOpening) {
+            event.preventDefault();
+            onReplayOpening();
+          }
+        }}
+        title={onReplayOpening ? "重看开场动画" : undefined}
+      >
         <span>♡</span>
         {navTitle}
       </a>

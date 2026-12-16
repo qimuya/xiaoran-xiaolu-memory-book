@@ -13,6 +13,7 @@ import { FloatingHearts } from "./components/FloatingHearts";
 import { HeartBurst } from "./components/HeartBurst";
 import { Hero } from "./components/Hero";
 import { MusicPlayer } from "./components/MusicPlayer";
+import { OpeningScene } from "./components/OpeningScene";
 import { PhotoWall } from "./components/PhotoWall";
 import { PhotoEditModal } from "./components/PhotoEditModal";
 import { AuthPanel } from "./components/AuthPanel";
@@ -37,6 +38,16 @@ import type {
   SiteSettings,
   WishItem,
 } from "./types";
+
+const LOVE_START_DATE = "2026-06-13";
+
+function isDevOpeningPreview(): boolean {
+  if (!import.meta.env.DEV || typeof window === "undefined") {
+    return false;
+  }
+
+  return new URLSearchParams(window.location.search).get("preview") === "opening";
+}
 
 function withTimestamp(data: CoupleRecordData): CoupleRecordData {
   return { ...data, updatedAt: new Date().toISOString() };
@@ -74,7 +85,10 @@ function App() {
   const [diaryOpenSignal, setDiaryOpenSignal] = useState(0);
   const [isPhotoUploadOpen, setIsPhotoUploadOpen] = useState(false);
   const [editingPhoto, setEditingPhoto] = useState<PhotoMemory | null>(null);
+  const [hasEnteredMain, setHasEnteredMain] = useState(false);
+  const [devPreviewEntered, setDevPreviewEntered] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
+  const devOpeningPreview = useMemo(() => isDevOpeningPreview(), []);
 
   const showToast = useCallback((message: string) => {
     if (toastTimerRef.current) {
@@ -108,12 +122,21 @@ function App() {
   }, [data]);
 
   useEffect(() => {
+    setHasEnteredMain(false);
+  }, [auth.user?.id]);
+
+  useEffect(() => {
     document.title = data.settings.title;
   }, [data.settings.title]);
 
+  const effectiveStartDate =
+    !data.settings.startDate || data.settings.startDate === "2024-05-20"
+      ? LOVE_START_DATE
+      : data.settings.startDate;
+
   const together = useMemo(
-    () => getTogetherDuration(data.settings.startDate, now),
-    [data.settings.startDate, now],
+    () => getTogetherDuration(effectiveStartDate, now),
+    [effectiveStartDate, now],
   );
 
   const nextAnniversary = useMemo(
@@ -153,7 +176,54 @@ function App() {
   };
 
   const handleUploadClick = () => {
-    if (!isSupabaseConfigured) {
+    if (devOpeningPreview && !devPreviewEntered) {
+    return (
+      <>
+        <OpeningScene
+          daysTogether={together.days}
+          startDateLabel={effectiveStartDate.replace(/-/g, ".")}
+          musicUrl={data.settings.musicUrl}
+          onEnter={() => setDevPreviewEntered(true)}
+        />
+        <Toast message={toast} />
+      </>
+    );
+  }
+
+  if (devOpeningPreview && devPreviewEntered) {
+    return (
+      <div className="app-shell app-shell-reveal">
+        <FloatingHearts />
+        <HeartBurst trigger={heartBurstKey} />
+        <Hero
+          settings={data.settings}
+          together={together}
+          nextAnniversary={nextAnniversary}
+          musicSlot={<MusicPlayer settings={data.settings} onToast={showToast} />}
+          onToast={showToast}
+          onHeartBurst={popHearts}
+          onOpenDiary={() => {
+            setDiaryOpenSignal((current) => current + 1);
+            window.setTimeout(() => {
+              document.getElementById("diaries")?.scrollIntoView({ behavior: "smooth" });
+            }, 40);
+          }}
+        />
+        <div style={{ display: "flex", justifyContent: "center", padding: "24px 0 64px" }}>
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => setDevPreviewEntered(false)}
+          >
+            ♥ 重新观看开场动画
+          </button>
+        </div>
+        <Toast message={toast} />
+      </div>
+    );
+  }
+
+  if (!isSupabaseConfigured) {
       showToast("先配置 Supabase，才能上传我们的照片。");
       return;
     }
@@ -195,6 +265,53 @@ function App() {
     cloudPhotos.refresh();
     popHearts();
   };
+
+  if (devOpeningPreview && !devPreviewEntered) {
+    return (
+      <>
+        <OpeningScene
+          daysTogether={together.days}
+          startDateLabel={effectiveStartDate.replace(/-/g, ".")}
+          musicUrl={data.settings.musicUrl}
+          onEnter={() => setDevPreviewEntered(true)}
+        />
+        <Toast message={toast} />
+      </>
+    );
+  }
+
+  if (devOpeningPreview && devPreviewEntered) {
+    return (
+      <div className="app-shell app-shell-reveal">
+        <FloatingHearts />
+        <HeartBurst trigger={heartBurstKey} />
+        <Hero
+          settings={data.settings}
+          together={together}
+          nextAnniversary={nextAnniversary}
+          musicSlot={<MusicPlayer settings={data.settings} onToast={showToast} />}
+          onToast={showToast}
+          onHeartBurst={popHearts}
+          onOpenDiary={() => {
+            setDiaryOpenSignal((current) => current + 1);
+            window.setTimeout(() => {
+              document.getElementById("diaries")?.scrollIntoView({ behavior: "smooth" });
+            }, 40);
+          }}
+        />
+        <div style={{ display: "flex", justifyContent: "center", padding: "24px 0 64px" }}>
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => setDevPreviewEntered(false)}
+          >
+            ♥ 重新观看开场动画
+          </button>
+        </div>
+        <Toast message={toast} />
+      </div>
+    );
+  }
 
   if (!isSupabaseConfigured) {
     return (
@@ -280,8 +397,23 @@ function App() {
     );
   }
 
+  if (!hasEnteredMain) {
+    return (
+      <>
+        <OpeningScene
+          daysTogether={together.days}
+          startDateLabel={effectiveStartDate.replace(/-/g, ".")}
+          musicUrl={data.settings.musicUrl}
+          onEnter={() => setHasEnteredMain(true)}
+          onSignOut={signOut}
+        />
+        <Toast message={toast} />
+      </>
+    );
+  }
+
   return (
-    <div className="app-shell">
+    <div className="app-shell app-shell-reveal">
       <FloatingHearts />
       <HeartBurst trigger={heartBurstKey} />
       <TopNav
@@ -289,6 +421,7 @@ function App() {
         user={auth.user}
         displayName={coupleMember.displayName}
         onSignOut={signOut}
+        onReplayOpening={() => setHasEnteredMain(false)}
       />
       <Hero
         settings={data.settings}

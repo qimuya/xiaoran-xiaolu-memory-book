@@ -2,9 +2,9 @@ import type { CoupleRecordData } from "../types";
 
 export const sampleData: CoupleRecordData = {
   settings: {
-    title: "小冉 & 小芦",
+    title: "小芦 & 小冉",
     subtitle: "把喜欢过成日常",
-    startDate: "2024-05-20",
+    startDate: "2026-06-13",
     heroNote:
       "这里收着我们一起走过的普通日子，也收着某些忽然发光的瞬间。",
     musicTitle: "我们的小背景乐",
@@ -15,7 +15,7 @@ export const sampleData: CoupleRecordData = {
     {
       id: "ann-start",
       title: "在一起纪念日",
-      date: "2024-05-20",
+      date: "2026-06-13",
       repeat: "yearly",
       important: true,
       note: "从这一天开始，很多平凡的日子变得有了注脚。",

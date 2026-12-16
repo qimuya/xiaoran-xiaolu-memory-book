@@ -1,0 +1,537 @@
+.opening-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  user-select: none;
+  cursor: pointer;
+  background: linear-gradient(180deg, #b8daf8 0%, #f5d8e8 58%, #fff1e8 100%);
+  animation: opening-stage-enter 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.opening-stage.is-entering {
+  cursor: default;
+}
+
+/* 单一 GPU 合成层：由 requestAnimationFrame 统一驱动呼吸运镜、2.5D 透视视差与丝滑穿越放大 */
+.opening-scene-viewport {
+  position: absolute;
+  inset: -6%;
+  width: 112%;
+  height: 112%;
+  transform-origin: 50% 57%;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+.opening-artwork {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 58%;
+  display: block;
+  pointer-events: none;
+}
+
+/* 拱门门洞暖光层（同样由 rAF 统一控制推进与呼吸，零 CSS transition 冲突） */
+.opening-portal-glow {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: min(46vw, 520px);
+  height: min(46vw, 520px);
+  border-radius: 999px;
+  pointer-events: none;
+  will-change: transform, opacity;
+  background: radial-gradient(
+    circle,
+    rgba(255, 252, 245, 0.62) 0%,
+    rgba(255, 224, 236, 0.34) 38%,
+    rgba(255, 212, 228, 0) 72%
+  );
+  mix-blend-mode: screen;
+}
+
+/* 满帧 2D 离屏精灵粒子层（漂浮爱心 + 鼠标星尘拖尾 + 穿越飞掠） */
+.opening-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+/* 轻柔光学暗角，提升晴空顶部文字对比度 */
+.opening-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 72% 38% at 50% 18%,
+      rgba(255, 255, 255, 0.2) 0%,
+      rgba(255, 255, 255, 0) 75%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(154, 194, 242, 0.14) 0%,
+      rgba(255, 255, 255, 0) 26%,
+      rgba(255, 240, 245, 0) 76%,
+      rgba(48, 36, 46, 0.16) 100%
+    );
+}
+
+.opening-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(16px, 2.6vw, 30px);
+  pointer-events: none;
+  will-change: opacity, transform;
+  transition:
+    opacity 420ms cubic-bezier(0.32, 0, 0.2, 1),
+    transform 520ms cubic-bezier(0.32, 0, 0.2, 1);
+}
+
+.opening-stage.is-entering .opening-hud {
+  opacity: 0;
+  transform: translate3d(0, -14px, 0);
+}
+
+.opening-hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.opening-corner-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.36);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(88, 60, 78, 0.88);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  box-shadow: 0 8px 24px rgba(132, 108, 138, 0.12);
+}
+
+.opening-corner-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff7aa8, #ffc2d4);
+  box-shadow: 0 0 12px rgba(255, 114, 162, 0.85);
+  animation: opening-dot-pulse 2.6s ease-in-out infinite;
+}
+
+.opening-corner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.opening-hud-btn {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.44);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(90, 58, 76, 0.9);
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  box-shadow: 0 8px 20px rgba(136, 102, 132, 0.12);
+  transition:
+    transform 180ms ease,
+    background 180ms ease,
+    border-color 180ms ease;
+}
+
+.opening-hud-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.8);
+  border-color: rgba(255, 145, 180, 0.55);
+}
+
+/* 精准落在上方晴空留白处，绝不遮挡花门与牵手人物 */
+.opening-header-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-top: clamp(6px, 2.2vh, 26px);
+  margin-bottom: auto;
+  padding: 0 16px;
+  will-change: transform;
+}
+
+.opening-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(14px, 2.4vw, 26px);
+  margin: 0;
+  padding: 4px 18px;
+  animation: opening-float-soft 5.8s ease-in-out infinite;
+}
+
+.opening-name {
+  font-family:
+    "Noto Serif SC", "Songti SC", "STSong", "PingFang SC", "Microsoft YaHei",
+    serif;
+  font-size: clamp(2.4rem, 5.6vw, 4.35rem);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.08;
+  color: #fffefe;
+  text-shadow:
+    0 2px 14px rgba(145, 86, 122, 0.34),
+    0 6px 32px rgba(114, 92, 152, 0.28),
+    0 0 24px rgba(255, 240, 248, 0.65);
+}
+
+/* 2D 唯美柔光动态爱心（支持悬停互动加速心跳） */
+.opening-heart-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(46px, 6.2vw, 72px);
+  height: clamp(46px, 6.2vw, 72px);
+  flex-shrink: 0;
+  pointer-events: auto;
+  transition: transform 280ms cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+.opening-heart-badge:hover {
+  transform: scale(1.18);
+}
+
+.opening-heart-badge:hover .opening-heart-svg {
+  animation-duration: 1.15s;
+}
+
+.opening-heart-badge:hover .opening-heart-aura {
+  opacity: 1;
+  transform: scale(1.28);
+}
+
+.opening-heart-aura {
+  position: absolute;
+  inset: -24%;
+  border-radius: 999px;
+  background: radial-gradient(
+    circle,
+    rgba(255, 132, 176, 0.56) 0%,
+    rgba(255, 190, 214, 0.26) 46%,
+    rgba(255, 224, 236, 0) 74%
+  );
+  filter: blur(8px);
+  animation: opening-heart-glow 2.3s ease-in-out infinite;
+  transition: transform 280ms ease, opacity 280ms ease;
+}
+
+.opening-heart-svg {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 6px 16px rgba(236, 98, 148, 0.38));
+  animation: opening-heartbeat 2.3s cubic-bezier(0.25, 0.9, 0.35, 1) infinite;
+}
+
+.opening-heart-sparkle {
+  position: absolute;
+  z-index: 2;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  animation: opening-sparkle 2.8s ease-in-out infinite;
+}
+
+.opening-heart-sparkle::before,
+.opening-heart-sparkle::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: #ffffff;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.95);
+}
+
+.opening-heart-sparkle::before {
+  width: 10px;
+  height: 2px;
+}
+
+.opening-heart-sparkle::after {
+  width: 2px;
+  height: 10px;
+}
+
+.opening-heart-sparkle.is-one {
+  top: -2px;
+  right: -2px;
+  animation-delay: 0s;
+}
+
+.opening-heart-sparkle.is-two {
+  bottom: 4px;
+  left: -4px;
+  transform: scale(0.75);
+  animation-delay: 1.2s;
+}
+
+.opening-days-pill {
+  margin-top: clamp(10px, 1.8vh, 18px);
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  padding: 9px 26px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.44);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow:
+    0 12px 30px rgba(128, 96, 134, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  color: #5e3d4f;
+  font-size: clamp(0.95rem, 1.8vw, 1.16rem);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+.opening-days-number {
+  font-family:
+    "Noto Serif SC", Georgia, "Times New Roman", serif;
+  font-size: clamp(1.75rem, 3.8vw, 2.7rem);
+  font-weight: 700;
+  line-height: 1;
+  background: linear-gradient(135deg, #e5588a 0%, #f47ba6 55%, #cf578f 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.opening-since {
+  margin-top: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  color: rgba(255, 252, 254, 0.92);
+  text-shadow: 0 2px 10px rgba(102, 74, 108, 0.42);
+}
+
+.opening-hud-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 4px;
+}
+
+.opening-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 22px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.46);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #5a3a4b;
+  font-size: 0.86rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  box-shadow: 0 10px 26px rgba(72, 54, 68, 0.15);
+  animation: opening-hint-breathe 2.8s ease-in-out infinite;
+}
+
+.opening-hint-heart {
+  color: #ef6393;
+  font-size: 0.9rem;
+}
+
+/* 由 rAF 逐帧驱动的丝滑暖光转场幕（纯 GPU opacity，零卡顿） */
+.opening-light-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+  background: radial-gradient(
+    circle at 50% 56%,
+    rgba(255, 254, 252, 1) 0%,
+    rgba(255, 242, 247, 0.98) 54%,
+    rgba(255, 248, 251, 1) 100%
+  );
+}
+
+.app-shell-reveal {
+  animation: app-shell-fade-in 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes opening-stage-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes app-shell-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes opening-float-soft {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes opening-heartbeat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  14% {
+    transform: scale(1.12);
+  }
+  28% {
+    transform: scale(1.01);
+  }
+  42% {
+    transform: scale(1.08);
+  }
+  62% {
+    transform: scale(1);
+  }
+}
+
+@keyframes opening-heart-glow {
+  0%,
+  100% {
+    opacity: 0.62;
+    transform: scale(0.94);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1.16);
+  }
+  44% {
+    opacity: 0.9;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes opening-sparkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.55) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15) rotate(45deg);
+  }
+}
+
+@keyframes opening-dot-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes opening-hint-breathe {
+  0%,
+  100% {
+    opacity: 0.78;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+}
+
+@media (max-width: 768px) {
+  .opening-artwork {
+    object-position: 50% 62%;
+  }
+
+  .opening-header-block {
+    margin-top: clamp(22px, 5.5vh, 52px);
+  }
+
+  .opening-title-wrap {
+    gap: 12px;
+  }
+
+  .opening-days-pill {
+    padding: 8px 20px;
+    gap: 8px;
+  }
+
+  .opening-corner-tag {
+    font-size: 0.68rem;
+    padding: 6px 12px;
+    letter-spacing: 0.14em;
+  }
+
+  .opening-hint {
+    font-size: 0.8rem;
+    letter-spacing: 0.1em;
+    padding: 8px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opening-title-wrap,
+  .opening-heart-svg,
+  .opening-heart-aura,
+  .opening-hint {
+    animation: none;
+  }
+}
