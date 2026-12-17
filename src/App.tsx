@@ -125,6 +125,21 @@ function App() {
     setHasEnteredMain(false);
   }, [auth.user?.id]);
 
+  // 在登录/成员校验空窗期提前将开场图解码进内存，进入开场页时 0ms 秒出
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    const preloadImg = new Image();
+    preloadImg.decoding = "async";
+    preloadImg.src =
+      window.innerWidth <= 768
+        ? "/images/opening-couple-1280.webp"
+        : "/images/opening-couple-4k.webp";
+    void preloadImg.decode?.().catch(() => {});
+  }, []);
+
   useEffect(() => {
     document.title = data.settings.title;
   }, [data.settings.title]);

@@ -115,6 +115,10 @@ interface SwayFlowerStem {
   hasLeaf: boolean;
 }
 
+/** 282 字节内联同步微缩底图（LQIP），首次冷启动第 0ms 同步铺底，杜绝白等割裂感 */
+const OPENING_LQIP_DATA_URI =
+  "data:image/webp;base64,UklGRhIBAABXRUJQVlA4IAYBAABwBwCdASowABsAPqE+m0kmIyKhMBqtUMAUCUAVJOsdsI/e40mpSpZRiTdRpCCfgvPFEyKbJdlaOr9wLonfyA+rVYOhgAD+5ztruizeJQrVGpnzfYRRzxFfPfv/iwTtzQdrHnsBcQ4WU3O6uvV7vAfO/xdFzvXjFFlaWgJkQzssjIS2k2JP2fFra41CNgN2jVEnosY2n7BOspKpHeu0S2pYDxieKULdSL9F3ePE+W8LPpqdU5816zcWezGSDnu8AUNco+mqZ7B4vmmJXroEwIq/kcaCVQAwolTgHGpZlqQrby4o+H/wJhI+V37lj9KLycTIdHHbSE4ZEg9JqCGqcUxpJoXJwAAA";
+
 const HEART_PALETTES = [
   {
     fill: "rgba(255, 134, 178, 0.84)",
@@ -1670,17 +1674,31 @@ export function OpeningScene({
       onClick={handleStageClick}
       onKeyDown={handleStageKeyDown}
     >
-      {/* 纯 2D 高清 2.7K 动漫电影风插画与拱门柔光层 */}
+      {/* 纯 2D 高清 4K 动漫电影风插画与拱门柔光层（282B 同步占位 + 4K 原图零损耗秒出） */}
       <div
         ref={sceneLayerRef}
         className="opening-scene-viewport"
         aria-hidden="true"
       >
         <img
-          src="/images/opening-couple-4k.webp"
+          src={OPENING_LQIP_DATA_URI}
           alt=""
-          className="opening-artwork"
+          className="opening-artwork-lqip"
+          decoding="sync"
         />
+        <picture className="opening-artwork-picture">
+          <source
+            media="(max-width: 768px)"
+            srcSet="/images/opening-couple-1280.webp"
+          />
+          <img
+            src="/images/opening-couple-4k.webp"
+            alt=""
+            className="opening-artwork"
+            decoding="sync"
+            {...({ fetchpriority: "high" } as Record<string, string>)}
+          />
+        </picture>
         <div ref={portalGlowRef} className="opening-portal-glow" />
       </div>
 
