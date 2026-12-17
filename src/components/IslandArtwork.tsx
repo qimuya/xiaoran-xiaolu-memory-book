@@ -1,3 +1,4 @@
+import { GiftIsland } from "./GiftIsland";
 import type { IslandId } from "../data/islands";
 
 interface IslandArtworkProps {
@@ -19,6 +20,15 @@ export function IslandArtwork({
   isNight,
   isFocused,
 }: IslandArtworkProps) {
+  if (id === "gift") {
+    return (
+      <div className={`island-artwork-wrap island-kind-gift ${isNight ? "is-night" : "is-day"}${isFocused ? " is-focused" : ""}`}>
+        <div className="island-ambient-aura" aria-hidden="true" />
+        <GiftIsland image={image} name={name} isFocused={isFocused} isNight={isNight} />
+      </div>
+    );
+  }
+
   return (
     <div
       className={`island-artwork-wrap island-kind-${id}${
@@ -49,11 +59,6 @@ export function IslandArtwork({
             <stop offset="0%" stopColor="#fff7d6" stopOpacity="0.95" />
             <stop offset="50%" stopColor="#ffc885" stopOpacity="0.45" />
             <stop offset="100%" stopColor="#ff9ec4" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id={`glow-pink-${id}`} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.96" />
-            <stop offset="45%" stopColor="#ff9ec8" stopOpacity="0.55" />
-            <stop offset="100%" stopColor="#ff7aa8" stopOpacity="0" />
           </radialGradient>
           <radialGradient id={`glow-moon-${id}`} cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="#fff7cc" stopOpacity="0.95" />
@@ -164,65 +169,6 @@ export function IslandArtwork({
             {/* 游乐园星星闪烁 */}
             <path className="fx-twinkle t1" d="M126 92 L128 98 L134 100 L128 102 L126 108 L124 102 L118 100 L124 98 Z" fill="#fff9e0" />
             <path className="fx-twinkle t2" d="M276 96 L278 102 L284 104 L278 106 L276 112 L274 106 L268 104 L274 102 Z" fill="#ffd4ec" />
-          </g>
-        ) : null}
-
-        {id === "gift" ? (
-          <g className="fx-gift">
-            {/* 礼盒盖缝透出的惊喜呼吸光 */}
-            <ellipse
-              cx="200"
-              cy="150"
-              rx="66"
-              ry="20"
-              fill={`url(#glow-pink-${id})`}
-              className="fx-pulse"
-              opacity={isNight ? "0.82" : "0.52"}
-            />
-            {/* 礼盒上空周期性绽放的柔和迷你星光小烟花（昼夜皆绽放！） */}
-            <g className="fx-firework fw1" style={{ transformOrigin: "124px 96px" }}>
-              {Array.from({ length: 8 }).map((_, i) => {
-                const a = (i / 8) * Math.PI * 2;
-                return (
-                  <line
-                    key={i}
-                    x1={124 + Math.cos(a) * 6}
-                    y1={96 + Math.sin(a) * 6}
-                    x2={124 + Math.cos(a) * 24}
-                    y2={96 + Math.sin(a) * 24}
-                    stroke={i % 2 === 0 ? "#ffd46b" : "#ff9cc4"}
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                  />
-                );
-              })}
-            </g>
-            <g className="fx-firework fw2" style={{ transformOrigin: "268px 72px" }}>
-              {Array.from({ length: 8 }).map((_, i) => {
-                const a = (i / 8) * Math.PI * 2;
-                return (
-                  <line
-                    key={i}
-                    x1={268 + Math.cos(a) * 5}
-                    y1={72 + Math.sin(a) * 5}
-                    x2={268 + Math.cos(a) * 20}
-                    y2={72 + Math.sin(a) * 20}
-                    stroke={i % 2 === 0 ? "#ffffff" : "#a8d8ff"}
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                  />
-                );
-              })}
-            </g>
-            {/* 前方云端小瀑布持续流动的水光波纹与水雾 */}
-            <g className="fx-waterfall">
-              <line x1="158" y1="274" x2="152" y2="334" stroke="#ffffff" strokeWidth="2.6" strokeDasharray="10 14" strokeLinecap="round" className="fx-water-flow wf1" />
-              <line x1="170" y1="278" x2="165" y2="342" stroke="#d4f0ff" strokeWidth="2.2" strokeDasharray="8 12" strokeLinecap="round" className="fx-water-flow wf2" />
-              <ellipse cx="158" cy="342" rx="22" ry="7" fill="#e6f7ff" className="fx-mist" />
-            </g>
-            {/* 飘浮气球微光点缀 */}
-            <circle className="fx-balloon-spark bs1" cx="282" cy="84" r="4" fill="#fff5fa" />
-            <circle className="fx-balloon-spark bs2" cx="256" cy="96" r="3" fill="#ffe694" />
           </g>
         ) : null}
 

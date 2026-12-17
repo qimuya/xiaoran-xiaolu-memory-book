@@ -180,7 +180,7 @@
     filter 540ms ease;
 }
 
-.hub-island-node:hover {
+.hub-island-node:hover:not(:disabled) {
   background: transparent;
   box-shadow: none;
   border: none;
@@ -257,6 +257,19 @@
 .island-artwork-wrap.is-night .island-base-img {
   filter: brightness(0.9) contrast(1.06) saturate(1.1)
     drop-shadow(0 0 18px var(--island-glow, rgba(255, 210, 160, 0.45)));
+}
+
+.gift-scene {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  z-index: 1;
+  visibility: hidden;
+  touch-action: none;
+}
+
+.island-kind-gift.is-night .gift-scene {
+  filter: saturate(1.1) drop-shadow(0 0 16px var(--island-glow));
 }
 
 .island-live-fx {
@@ -336,7 +349,8 @@
   right: 0;
   bottom: 0;
   z-index: 32;
-  height: clamp(220px, 34vh, 460px);
+  /* The full terrace artwork is 2560 x 648. Keep the heads inside its top edge. */
+  height: clamp(34vh, calc(100vw * 648 / 2560), 46vh);
   pointer-events: none;
   display: flex;
   align-items: flex-end;
@@ -350,10 +364,10 @@
 }
 
 .hub-terrace-img {
-  width: 100%;
+  flex: none;
+  min-width: 100%;
+  width: auto;
   height: 100%;
-  object-fit: cover;
-  object-position: 50% 100%;
   display: block;
   transition: filter 820ms ease;
 }
@@ -564,7 +578,7 @@
 .hub-dock-sub {
   font-size: 0.78rem;
   opacity: 0.82;
-  max-width: 42ch;
+  max-width: 100%;
 }
 
 .hub-dock-cta {
@@ -785,30 +799,6 @@
   animation-delay: -1.5s;
 }
 
-.fx-firework {
-  animation: fx-fw-burst 3.8s ease-out infinite;
-}
-.fx-firework.fw2 {
-  animation-delay: -1.9s;
-}
-
-.fx-water-flow {
-  animation: fx-waterfall-dash 1.2s linear infinite;
-}
-.fx-water-flow.wf2 {
-  animation-delay: -0.6s;
-}
-
-.fx-mist {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: fx-mist-pulse 2.2s ease-in-out infinite;
-}
-
-.fx-balloon-spark {
-  animation: fx-dot-bob 2.8s ease-in-out infinite;
-}
-
 .fx-ripple-wave {
   transform-box: fill-box;
   transform-origin: center;
@@ -886,11 +876,11 @@
 @keyframes hub-quote-pop {
   from {
     opacity: 0;
-    transform: translateX(clamp(16px, 2.2vw, 42px)) translateY(10px) scale(0.86);
+    transform: translateX(var(--quote-x, clamp(16px, 2.2vw, 42px))) translateY(10px) scale(0.86);
   }
   to {
     opacity: 1;
-    transform: translateX(clamp(16px, 2.2vw, 42px)) translateY(0) scale(1);
+    transform: translateX(var(--quote-x, clamp(16px, 2.2vw, 42px))) translateY(0) scale(1);
   }
 }
 
@@ -977,45 +967,6 @@
   }
 }
 
-@keyframes fx-fw-burst {
-  0% {
-    opacity: 0;
-    transform: scale(0.15);
-  }
-  20% {
-    opacity: 1;
-  }
-  65% {
-    opacity: 0.8;
-    transform: scale(1.15);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.4);
-  }
-}
-
-@keyframes fx-waterfall-dash {
-  from {
-    stroke-dashoffset: 24;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes fx-mist-pulse {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: scale(0.88);
-  }
-  50% {
-    opacity: 0.78;
-    transform: scale(1.16);
-  }
-}
-
 @keyframes fx-pond-ripple {
   0% {
     opacity: 0.85;
@@ -1084,7 +1035,35 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (min-width: 768px) {
+  /* Keep both speech bubbles outside the couple's silhouettes. */
+  .hub-couple-quote {
+    --quote-x: 0px;
+    --couple-offset: max(8vw, 11vh);
+    top: 14%;
+    bottom: auto;
+    left: calc(50% + var(--couple-offset));
+  }
+
+  .hub-quote-bubble.is-reply {
+    position: absolute;
+    top: 100%;
+    right: calc(100% + 2 * var(--couple-offset));
+    margin-left: 0;
+  }
+
+  .hub-island-label.is-focused {
+    top: calc(100% - 4px);
+    bottom: auto;
+  }
+}
+
+@media (max-width: 767px) {
+  .hub-island-float:has(.island-kind-gift) + .hub-island-label.is-focused {
+    top: 99%;
+    bottom: auto;
+  }
+
   .hub-terrace-layer {
     height: 28vh;
   }

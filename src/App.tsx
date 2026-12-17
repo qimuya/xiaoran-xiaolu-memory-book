@@ -48,11 +48,7 @@ const HUB_PRELOAD_IMAGES = [
   "/images/hub/sky-day.webp",
   "/images/hub/sky-night.webp",
   "/images/hub/terrace-couple.webp",
-  "/images/hub/island-moon.webp",
-  "/images/hub/island-cake.webp",
-  "/images/hub/island-ferris.webp",
-  "/images/hub/island-camera.webp",
-  "/images/hub/island-gift.webp",
+  ...WORLD_ISLANDS.map((island) => island.image),
 ];
 
 function getDevPreviewMode(): DevPreviewMode {
@@ -119,7 +115,7 @@ function App() {
   const [stage, setStage] = useState<AppStage>(() =>
     devPreviewMode === "hub" ? "hub" : "opening",
   );
-  const [activeIslandId, setActiveIslandId] = useState<IslandId>("moon");
+  const [activeIslandId, setActiveIslandId] = useState<IslandId>(WORLD_ISLANDS[0].id);
   const [isNight, setIsNight] = useState<boolean>(() => {
     if (import.meta.env.DEV && typeof window !== "undefined") {
       const themeParam = new URLSearchParams(window.location.search).get("theme");
@@ -465,7 +461,10 @@ function App() {
             daysTogether={together.days}
             startDateLabel={effectiveStartDate.replace(/-/g, ".")}
             musicUrl={data.settings.musicUrl}
-            onEnter={() => setStage("hub")}
+            onEnter={() => {
+              setActiveIslandId(WORLD_ISLANDS[0].id);
+              setStage("hub");
+            }}
             onSignOut={hasPrivateAccess ? signOut : undefined}
           />
         ) : stage === "hub" ? (

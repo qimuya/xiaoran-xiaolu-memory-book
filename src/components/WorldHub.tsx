@@ -247,7 +247,7 @@ export function WorldHub({
     const centerY = isCompact ? h * 0.36 : h * 0.355;
     const baseIslandSize = isCompact
       ? Math.min(w * 0.56, 250)
-      : Math.max(255, Math.min(w * 0.215, h * 0.355, 440));
+      : Math.min(Math.max(255, w * 0.215), h * 0.355, 440);
 
     return WORLD_ISLANDS.map((island, idx) => {
       // 相对当前 orbitStep 的角位移（0 = 正前方中央焦点）
@@ -257,13 +257,19 @@ export function WorldHub({
 
       const x = Math.sin(angle) * rx;
       // 前方居中岛略偏下聚焦、后方左右岛自然升高形成云端群岛纵深感
-      const y = centerY + Math.cos(angle) * ry * 0.78 - (1 - depth) * (h * 0.035);
+      const orbitY = centerY + Math.cos(angle) * ry * 0.78 - (1 - depth) * (h * 0.035);
+      const isFocused = idx === activeIndex;
       const scale = isCompact
         ? 0.54 + depth * 0.5
-        : 0.58 + depth * 0.46;
+        : isFocused && island.id === "gift" && w >= 1080 && h >= 690
+          ? 1.19
+          : 0.58 + depth * 0.46;
       const opacity = 0.74 + depth * 0.26;
       const zIndex = Math.round(10 + depth * 30);
-      const isFocused = idx === activeIndex;
+      // Reserve the bottom 44% for the terrace and 64px below the island for its label.
+      const y = isFocused && !isCompact
+        ? Math.min(centerY, h * 0.56 - (baseIslandSize * scale) / 2 - 64)
+        : orbitY;
 
       return {
         island,
@@ -365,7 +371,7 @@ export function WorldHub({
         const a = (i / 16) * Math.PI * 2 + elapsed * 0.14;
         const sx = cx + Math.sin(a) * rx;
         const sy = cy + Math.cos(a) * ry * 0.78;
-        const twinkle = 0.45 + 0.55 * Math.sin(elapsed * 3.1 + i * 1.4);
+        const twinkle = 0.55 + 0.45 * Math.sin(elapsed * 3.1 + i * 1.4);
         ctx.fillStyle = isNight
           ? `rgba(255, 236, 186, ${0.85 * twinkle})`
           : `rgba(255, 255, 255, ${0.9 * twinkle})`;
@@ -621,7 +627,9 @@ export function WorldHub({
                 <strong>{island.name}</strong>
                 {isFocused ? (
                   <small>
-                    {isNight ? island.actionLabelNight : island.actionLabelDay} · 点击进入
+                    {island.id === "gift"
+                      ? "点蝴蝶结拆礼物 · 点小门登岛"
+                      : (isNight ? island.actionLabelNight : island.actionLabelDay) + " · 点击进入"}
                   </small>
                 ) : null}
               </span>
