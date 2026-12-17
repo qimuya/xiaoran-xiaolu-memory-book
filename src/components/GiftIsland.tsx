@@ -52,6 +52,12 @@ const bunches = [
 ];
 const lidPath =
   "M310 32 H786 L853 223 V304 L956 323 V420 L855 444 L808 421 L791 493 L769 465 L650 490 L516 463 L456 450 L330 425 Z";
+// Cut the dangling ends from the illustration where they clear the rock face.
+const vines = [
+  { x: 110, y: 825, width: 69, height: 155, path: "M110 825 H166 L170 853 L179 885 V980 H110Z" },
+  { x: 1099, y: 821, width: 44, height: 130, path: "M1099 821 H1143 V951 H1099Z" },
+  { x: 795, y: 1012, width: 47, height: 74, path: "M808 1012 H842 V1086 H795 V1025Z" },
+];
 const lights = [
   [372, 485],
   [423, 502],
@@ -152,6 +158,7 @@ function rig(image: HTMLImageElement) {
   };
   const balloons = bunches.map(b => take(b.row, b.cx - 171, b.cy - 169, 342, 353));
   const lid = take(lidPath, 300, 0, 660, 504);
+  const vineSprites = vines.map(({ path, x, y, width, height }) => take(path, x, y, width, height));
   // Let the animated water break into spray instead of ending in a painted blob.
   base.save();
   base.globalCompositeOperation = "destination-out";
@@ -161,7 +168,19 @@ function rig(image: HTMLImageElement) {
   base.fillStyle = fade;
   for (const x of [311, 985]) base.fillRect(x - 85, 961, 170, 293);
   base.restore();
-  return { base: base.canvas, balloons, lid };
+  return { base: base.canvas, balloons, lid, vineSprites };
+}
+
+function swayVines(c: Context, sprites: HTMLCanvasElement[], t: number, strength: number) {
+  for (const [i, vine] of vines.entries()) {
+    const { x, y } = vine;
+    const sway = (0.14 * sin(t * 1.6 + i * 1.9) + 0.035 * sin(t * 2.7 + i)) * strength;
+    c.save();
+    // Shear the hanging leaves horizontally, fixing the top row at the root.
+    c.transform(1, 0, sway, 1, x, y);
+    c.drawImage(sprites[i], 0, 0);
+    c.restore();
+  }
 }
 
 function balloon(
@@ -497,7 +516,7 @@ function animateIsland(
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const c = ctx;
-  const { base, balloons, lid } = rig(image);
+  const { base, balloons, lid, vineSprites } = rig(image);
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const resize = () => {
     const width = Math.min(
@@ -624,8 +643,9 @@ function animateIsland(
     peek += ((hovered === "lid" && age > 2.8 ? 0.16 : 0) - peek) * dt * 10;
     const amount = Math.max(peek, opening(age) * (reduced ? 0.75 : 1));
     // Move the canvas itself so hit testing follows the island, leaving its label still.
-    const lift = (1 - cos(t * 1.61)) / 2;
-    const drift = sin(t * 1.61) * 1.35 * strength;
+    const floatPhase = t * 1.16;
+    const lift = (1 - cos(floatPhase)) / 2;
+    const drift = sin(floatPhase) * 1.35 * strength;
     canvas.style.translate = drift.toFixed(2) + "% " + (-5.9 * lift * strength).toFixed(2) + "%";
     c.clearRect(0, -PAD, SIZE, SIZE + PAD + 2);
     for (let i = 0; i < 16; i++) {
@@ -638,6 +658,7 @@ function animateIsland(
     }
     c.globalAlpha = 1;
     c.drawImage(base, 0, 0);
+    swayVines(c, vineSprites, t, strength);
     for (let i = 0; i < bunches.length; i++) {
       const g = gusts[i];
       g.speed += (-55 * g.angle - 5 * g.speed) * dt;
@@ -645,8 +666,9 @@ function animateIsland(
       balloon(c, balloons[i], i, t, reduced ? 0 : g.angle, strength);
     }
     drawGift(c, lid, t, amount, night);
-    waterfall(c, 0, t, splash);
-    waterfall(c, 1, t, splash);
+    const waterTime = t * 0.77;
+    waterfall(c, 0, waterTime, splash);
+    waterfall(c, 1, waterTime, splash);
     splash *= Math.exp(-3 * dt);
     for (let i = 0; i < bends.length; i++) bends[i] *= Math.exp(-4 * dt);
     garden(c, t, hovered === "flowers" ? pointer : null, bends);
@@ -669,6 +691,17 @@ function animateIsland(
         continue;
       }
       p.x += p.vx * dt;
+      const glows = p.kind === "star" || p.kind === "trail" || p.kind === "heart";
+      if (glows) {
+        // Stop at the last fully visible position, then fade the entire particle.
+        const padding = p.radius * 2.4 + 1; // Includes its halo.
+        const safeX = Math.max(padding, Math.min(SIZE - padding, p.x));
+        if (p.x !== safeX) {
+          p.x = safeX;
+          p.vx = 0;
+          p.life = Math.min(p.life, 0.3);
+        }
+      }
       p.y += p.vy * dt;
       p.vy += (p.kind === "drop" ? 950 : p.kind === "trail" ? 60 : 320) * dt;
       p.vx *= Math.exp(-dt * 0.8);
