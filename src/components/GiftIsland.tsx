@@ -475,7 +475,7 @@ type Particle = Point & {
   life: number;
   color: string;
   radius: number;
-  kind: "petal" | "star" | "heart" | "drop";
+  kind: "petal" | "star" | "heart" | "drop" | "trail";
 };
 type Region = "lid" | "flowers" | "water" | "door" | "sky" | number;
 function region({ x, y }: Point): Region {
@@ -521,26 +521,27 @@ function animateIsland(
   let clock = performance.now() / 1000,
     last = performance.now(),
     opened = -10,
-    lastPetal = -1;
+    lastPetal = -1,
+    lastTrail = -1;
   let splash = 0,
     peek = 0,
     frame = 0;
   const emit = (p: Point, kind: Particle["kind"], count: number) => {
-    if (motion.matches) return;
     for (let i = 0; i < count && particles.length < 90; i++) {
       const r = Math.random,
         star = kind === "star",
         heart = kind === "heart",
-        drop = kind === "drop";
-      const ttl = heart ? 1.65 : drop ? 0.73 : 1.24;
+        drop = kind === "drop",
+        trail = kind === "trail";
+      const ttl = trail ? 0.85 : heart ? 1.65 : drop ? 0.73 : 1.24;
       particles.push({
         ...p,
         kind,
         life: ttl,
-        vx: (r() - 0.5) * (heart || star ? 940 : 440),
-        vy: -(r() * 330 + (heart ? 295 : star ? 164 : 95)),
-        radius: (drop ? 5 : star ? 14 : heart ? 22 : 12) * (0.7 + r() * 0.7),
-        color: drop ? "#d6faff" : star ? "#fff2a8" : r() < 0.5 ? "#ff7596" : "#ffd0d9",
+        vx: (r() - 0.5) * (trail ? 160 : heart || star ? 940 : 440),
+        vy: -(r() * (trail ? 110 : 330) + (heart ? 295 : star ? 164 : trail ? 20 : 95)),
+        radius: (trail ? 10 : drop ? 5 : star ? 18 : heart ? 32 : 12) * (0.7 + r() * 0.7),
+        color: drop ? "#d6faff" : star || trail ? "#fff2a8" : r() < 0.5 ? "#ff7596" : "#ffd0d9",
       });
     }
   };
@@ -557,6 +558,10 @@ function animateIsland(
     const changed = area !== hovered;
     hovered = area;
     pointer = p;
+    if (!pressed && event.type === "pointermove" && clock - lastTrail > 0.055) {
+      lastTrail = clock;
+      emit(p, "trail", 3);
+    }
     if (area === "door") return;
     // Only the door, label and dock navigate. Let side islands use the normal click handler.
     if (pressed) event.stopPropagation();
@@ -578,7 +583,7 @@ function animateIsland(
       if (clock - opened < 1.9) opened = clock - 1.9;
       else {
         opened = clock;
-        emit({ x: 630, y: 350 }, "heart", 14);
+        emit({ x: 630, y: 350 }, "heart", 18);
         emit({ x: 630, y: 317 }, "star", 22);
       }
     }
@@ -612,12 +617,12 @@ function animateIsland(
       particles.length = 0;
     }
     const reduced = motion.matches;
-    // Keep the current and lights alive in gentle mode, with less travel and no bursts.
+    // Gentle ambient movement still allows brief effects initiated by the visitor.
     const strength = reduced ? 0.54 : 1;
     const t = clock * (reduced ? 0.76 : 1);
     const age = Math.max(0, clock - opened);
     peek += ((hovered === "lid" && age > 2.8 ? 0.16 : 0) - peek) * dt * 10;
-    const amount = reduced ? (age < 2.35 ? 0.75 : 0) : Math.max(peek, opening(age));
+    const amount = Math.max(peek, opening(age) * (reduced ? 0.75 : 1));
     // Move the canvas itself so hit testing follows the island, leaving its label still.
     const lift = (1 - cos(t * 1.61)) / 2;
     const drift = sin(t * 1.61) * 1.35 * strength;
@@ -655,7 +660,7 @@ function animateIsland(
       fleck(c, x, y, 9 + sin(i + t * 4) * 4, "#fff8bf");
     }
     c.globalAlpha = 1;
-    letter(c, reduced ? (age < 2.35 ? 1 : 4) : age);
+    letter(c, age);
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.life -= elapsed;
@@ -665,7 +670,7 @@ function animateIsland(
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += (p.kind === "drop" ? 950 : 320) * dt;
+      p.vy += (p.kind === "drop" ? 950 : p.kind === "trail" ? 60 : 320) * dt;
       p.vx *= Math.exp(-dt * 0.8);
       c.save();
       c.globalAlpha = clamp(p.life * 3);
