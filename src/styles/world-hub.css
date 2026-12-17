@@ -259,6 +259,11 @@
     drop-shadow(0 0 18px var(--island-glow, rgba(255, 210, 160, 0.45)));
 }
 
+/* GiftIsland moves its own drawing surface and hit area together. */
+.hub-island-float:has(.island-kind-gift) {
+  animation: none;
+}
+
 .gift-scene {
   position: absolute;
   left: 0;

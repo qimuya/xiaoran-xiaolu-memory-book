@@ -13,9 +13,42 @@ const clamp = (v: number, max = 1) => Math.min(max, Math.max(0, v));
 const smooth = (v: number) => clamp(v) ** 2 * (3 - 2 * clamp(v));
 const random = (n: number) => (((sin(n * 137.2) * 4397.31) % 1) + 1) % 1;
 const bunches = [
-  { x: 279, y: 619, cx: 236, cy: 441, row: "M100 290 H328 V521 L275 552 L245 576 H100Z" },
-  { x: 1001, y: 624, cx: 1037, cy: 466, row: "M951 343 H1150 V602 H1046 L1015 562 L951 550Z" },
-  { x: 872, y: 315, cx: 913, cy: 131, row: "M789 0 H1050 V310 H855 L855 204 L789 146Z" },
+  {
+    x: 279,
+    y: 619,
+    cx: 236,
+    cy: 441,
+    row: "M100 290 H328 V521 L275 552 L245 576 H100Z",
+    ties: [
+      [250, 559],
+      [256, 550],
+      [272, 550],
+    ],
+  },
+  {
+    x: 1001,
+    y: 624,
+    cx: 1037,
+    cy: 466,
+    row: "M951 343 H1150 V602 H1046 L1015 562 L951 550Z",
+    ties: [
+      [1008, 558],
+      [1023, 570],
+      [1038, 589],
+    ],
+  },
+  {
+    x: 872,
+    y: 315,
+    cx: 913,
+    cy: 131,
+    row: "M789 0 H1050 V297 H855 L855 204 L789 146Z",
+    ties: [
+      [871, 295],
+      [883, 295],
+      [890, 295],
+    ],
+  },
 ];
 const lidPath =
   "M310 32 H786 L853 223 V304 L956 323 V420 L855 444 L808 421 L791 493 L769 465 L650 490 L516 463 L456 450 L330 425 Z";
@@ -119,8 +152,71 @@ function rig(image: HTMLImageElement) {
   };
   const balloons = bunches.map(b => take(b.row, b.cx - 171, b.cy - 169, 342, 353));
   const lid = take(lidPath, 300, 0, 660, 504);
+  // Let the animated water break into spray instead of ending in a painted blob.
+  base.save();
+  base.globalCompositeOperation = "destination-out";
+  const fade = base.createLinearGradient(0, 961, 0, 1120);
+  fade.addColorStop(0, "transparent");
+  fade.addColorStop(1, "#000");
+  base.fillStyle = fade;
+  for (const x of [311, 985]) base.fillRect(x - 85, 961, 170, 293);
+  base.restore();
   return { base: base.canvas, balloons, lid };
 }
+
+function balloon(
+  c: Context,
+  sprite: HTMLCanvasElement,
+  i: number,
+  t: number,
+  gust: number,
+  strength: number,
+) {
+  const b = bunches[i];
+  const phase = t * (3.3 + i * 0.24) + i * 2.35;
+  const sway = (0.215 * sin(phase) + 0.045 * sin(t * 5.3 + i)) * strength;
+  const angle = Math.max(-0.41, Math.min(0.41, sway + gust));
+  // The balloons catch the breeze before the anchored strings pull taut.
+  const dx = (i === 0 ? -1 : 1) * (i === 2 ? 22 : 30) + sin(angle) * (b.y - b.cy);
+  const dy = (cos(phase * 2 + i) * 12 + sin(t * 2.6 + i * 3) * 16) * strength - 22;
+  const turn = angle * 0.77;
+  c.save();
+  c.strokeStyle = "#906534";
+  c.lineWidth = 3;
+  for (const [tx, ty] of b.ties) {
+    const x = b.cx + dx + (tx - b.cx) * cos(turn) - (ty - b.cy) * sin(turn);
+    const y = b.cy + dy + (ty - b.cy) * cos(turn) + (tx - b.cx) * sin(turn);
+    c.beginPath();
+    c.moveTo(b.x, b.y);
+    c.quadraticCurveTo((b.x + x) / 2 + 13 * sin(phase - 0.7), (b.y + y) / 2, x, y - 2);
+    c.stroke();
+  }
+  c.translate(b.cx + dx, b.cy + dy);
+  c.rotate(turn);
+  c.drawImage(sprite, -171, -169);
+  glow(c, 0, 0, 110, "#fff8d0", 0.12 + Math.abs(gust));
+  c.restore();
+}
+
+// Measured along the painted streams, from the garden to the vertical drop.
+const streams = [
+  [
+    [438, 765],
+    [381, 778],
+    [345, 800],
+    [319, 818],
+    [312, 841],
+  ],
+  [
+    [812, 738],
+    [880, 750],
+    [906, 770],
+    [901, 786],
+    [963, 802],
+    [981, 818],
+    [985, 841],
+  ],
+];
 
 function waterfall(c: Context, side: number, time: number, rush: number) {
   const x = side ? 985 : 311;
@@ -128,66 +224,100 @@ function waterfall(c: Context, side: number, time: number, rush: number) {
   const t = time + side * 0.73;
   c.save();
   c.lineCap = "round";
-  // Flow from the stream, round the lip, then accelerate under gravity.
-  const water = c.createLinearGradient(0, 800, 0, 1200);
-  water.addColorStop(0, "rgba(74,183,209,0)");
-  water.addColorStop(0.18, "rgba(98,203,242,0.65)");
-  water.addColorStop(0.7, "rgba(163,226,255,0.55)");
-  water.addColorStop(1, "rgba(224,246,255,0)");
-  c.fillStyle = water;
-  c.fillRect(x - 22, 803, 44, 394);
-  for (let i = 0; i < 48; i++) {
-    const q = (t * (0.76 + random(i) * 0.54) + random(i + 100)) % 1;
-    const offset = (random(i + 12) - 0.5) * 43;
-    const px = x + offset + sign * (5 * q + 5 * sin(q * 7 + t * 4 + i) * q);
-    const py = 812 + 108 * q + 287 * q * q;
-    const len = (12 + random(i + 51) * 40) * (0.5 + q);
-    c.globalAlpha = Math.min(
-      1,
-      (0.36 + random(i + 9) * 0.6 + 0.35 * rush) * sin(Math.PI * q) ** 0.5,
-    );
-    c.strokeStyle = i % 4 ? "#f6ffff" : "#6dc8ee";
-    c.lineWidth = 2 + random(i + 3) * 6;
-    c.beginPath();
-    c.moveTo(px - sign * 19 * Math.exp(-22 * q), py);
-    c.quadraticCurveTo(px, py + len * 0.35, px + sin(t * 7 + i) * 3, py + len);
-    c.stroke();
-  }
-  c.globalAlpha = 1;
-  for (let i = 0; i < 10; i++) {
-    const p = (t * 1.3 + i * 0.1) % 1;
-    const sx = x - sign * (1 - p) * (side ? 147 : 121);
-    c.fillStyle = "rgba(235,255,255,0.88)";
+  const stream = streams[side];
+  for (let i = 0; i < 13; i++) {
+    const p = (t * 1.35 + i / 13) % 1;
+    const index = p * (stream.length - 1);
+    const [ax, ay] = stream[Math.floor(index)];
+    const [bx, by] = stream[Math.floor(index) + 1];
+    const u = index % 1;
+    c.globalAlpha = Math.sqrt(sin(Math.PI * p));
+    c.fillStyle = i % 4 ? "#ffffff" : "#49b6d0";
     c.beginPath();
     c.ellipse(
-      sx,
-      (side ? 740 : 759) + (side ? 71 : 53) * p + sin(4 * i) * 9,
-      12,
-      3.5,
-      sign * 0.42,
+      ax + (bx - ax) * u + 9 * sin(i * 4),
+      ay + (by - ay) * u + 6 * cos(i * 3),
+      14,
+      4,
+      Math.atan2(by - ay, bx - ax),
       0,
       tau,
     );
     c.fill();
   }
-  for (let i = 0; i < 14; i++) {
-    const f = (i / 14 + t * 0.91) % 1;
+  c.globalAlpha = 1;
+
+  // Follow the same accelerating curve for the translucent veil and the foam.
+  const center = (p: number) =>
+    x + sign * (-18 * Math.exp(-35 * p) + p * (7 + 7 * sin(10 * p - t * 6)));
+  const height = (p: number) => 812 + 134 * p + 265 * p * p;
+  const water = c.createLinearGradient(0, 810, 0, 1200);
+  water.addColorStop(0, "#b1f6ff00");
+  water.addColorStop(0.1, "#54bcdfc9");
+  water.addColorStop(0.45, "#72cbf3d9");
+  water.addColorStop(0.76, "#97eaffbb");
+  water.addColorStop(1, "#ddfaff00");
+  c.fillStyle = water;
+  c.beginPath();
+  for (const edge of [-1, 1]) {
+    for (let j = 0; j <= 24; j++) {
+      const p = edge === 1 ? j / 24 : 1 - j / 24;
+      const width = 24 + 12 * p * p + 3 * sin(p * 21 - t * 9 + edge);
+      c.lineTo(center(p) + edge * width, height(p));
+    }
+  }
+  c.fill();
+
+  for (let i = 0; i < 36; i++) {
+    const p = (t * (0.94 + random(i) * 0.62) + random(i + 100)) % 1;
+    const offset = (random(i + 12) - 0.5) * (43 + 20 * p);
+    const end = p + (0.06 + 0.09 * random(i + 8)) * smooth((1 - p) * 6);
+    c.globalAlpha = smooth(p * 9) * smooth((1 - p) * 4) * (0.85 + rush * 0.15);
+    c.strokeStyle = i % 4 ? "#ffffff" : "#279acc";
+    c.lineWidth = 4 + random(i + 3) * 8;
+    c.beginPath();
+    c.moveTo(center(p) + offset, height(p));
+    c.quadraticCurveTo(
+      center((p + end) / 2) + offset,
+      height((p + end) / 2),
+      center(end) + offset + 4 * sin(i + 8 * t),
+      height(end),
+    );
+    c.stroke();
+  }
+  // Wider crests let the eye track the current even at phone size.
+  for (let i = 0; i < 4; i++) {
+    const p = (t * 1.06 + i / 4) % 1;
+    const px = center(p),
+      py = height(p);
+    c.globalAlpha = smooth(p * 8) * smooth((1 - p) * 4);
+    glow(c, px, py, 39, "#ebffff", 0.85);
+    c.strokeStyle = "#faffff";
+    c.lineWidth = 7;
+    c.beginPath();
+    c.moveTo(px - 21, py - 8);
+    c.quadraticCurveTo(px + 3, py + 26, px + 20, py - 3);
+    c.stroke();
+  }
+  c.globalAlpha = 1;
+  for (let i = 0; i < 11; i++) {
+    const f = (i / 11 + t * 1.1) % 1;
     glow(
       c,
-      x + sign * 6 + sin(i * 4) * f * 59,
-      1050 + 138 * f,
-      24 + 47 * f,
-      "#edfaff",
-      0.58 * sin(f * Math.PI),
+      x + sign * 6 + sin(i * 4) * f * 67,
+      1030 + 150 * f,
+      23 + 55 * f,
+      "#e9fcff",
+      0.7 * sin(f * Math.PI),
     );
   }
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 24; i++) {
     const p = (t * (0.8 + random(i + 5)) + random(i)) % 1;
-    const sx = x + cos(17 * i) * (27 + p * (47 + 90 * rush));
+    const sx = x + cos(17 * i) * (31 + p * (54 + 105 * rush));
     c.globalAlpha = sin(p * Math.PI);
-    c.fillStyle = i % 2 ? "#fffeee" : "#b9f0ff";
+    c.fillStyle = i % 2 ? "#fffef4" : "#acffff";
     c.beginPath();
-    c.arc(sx, 831 + 361 * p * p, 2 + random(i) * 4 + 3 * rush, 0, tau);
+    c.ellipse(sx, 830 + 366 * p * p, 3 + 3 * random(i), 5 + 8 * p + 4 * rush, 0, 0, tau);
     c.fill();
   }
   c.restore();
@@ -276,14 +406,31 @@ function drawGift(c: Context, lid: HTMLCanvasElement, t: number, amount: number,
   c.rotate(-0.085 * amount + sin(t * 4) * 0.017 * amount);
   c.drawImage(lid, -340, -425);
   c.restore();
+  // Dim the painted centres between pulses so the glow reads against daylight too.
   for (const [i, [x, y]] of lights.entries()) {
-    const a = 0.5 + 0.5 * sin(t * 3 - i * 0.84);
-    glow(c, x, y, 38 + 23 * a, "#ffb539", (night ? 0.68 : 0.35) + a * 0.26);
-    glow(c, x, y, 20, "#ffffe3", a);
+    const a = (0.5 + 0.5 * cos(t * 4.2 - i * 1.38)) ** 2;
+    c.fillStyle = "#d78236";
+    c.globalAlpha = 0.83 * (1 - a);
+    c.beginPath();
+    c.arc(x, y, 13, 0, tau);
+    c.fill();
+    c.globalAlpha = 1;
+    glow(c, x, y, 44 + 46 * a, "#ffac22", (night ? 0.35 : 0.16) + 0.6 * a);
+    glow(c, x, y, 36, "#ffffb9", a);
+    c.globalAlpha = 0.27 + 0.73 * a;
+    c.fillStyle = "#fffef0";
+    c.beginPath();
+    c.arc(x, y, 5 + 8 * a, 0, tau);
+    c.fill();
+    fleck(c, x, y, 25 * a ** 3, "#ffffff");
+    c.globalAlpha = 1;
   }
-  if (night)
-    for (const x of [395, 491, 598, 721, 881])
-      glow(c, x, x === 491 ? 610 : 599, 83, "#ffd458", 0.57);
+  for (const x of [395, 491, 598, 721, 881]) {
+    const warmth = 0.5 + 0.5 * sin(t * 2.5 - x * 0.016);
+    const y = x === 491 ? 610 : x === 598 || x === 721 ? 613 : 576;
+    glow(c, x, y, 68 + warmth * 31, "#ffb631", (night ? 0.35 : 0.08) + warmth * 0.42);
+    glow(c, x, y, 49, "#fffac4", warmth * (night ? 0.9 : 0.6));
+  }
   const glint = (t % 4.6) / 4.6;
   if (glint < 0.45) {
     const a = sin((Math.PI * glint) / 0.45);
@@ -335,9 +482,9 @@ function region({ x, y }: Point): Region {
   if (y > 797 && Math.min(Math.abs(x - 310), Math.abs(x - 985)) < 93) return "water";
   if (y > 500 && y < 750 && x > 390 && x < 578) return "door";
   if ((y > 694 && y < 940) || (y > 548 && y < 790 && (x < 427 || x > 845))) return "flowers";
-  if (y < 320 && x > 813) return 2;
-  if (y > 285 && y < 560 && x < 340) return 0;
-  if (y > 319 && y < 560 && x > 936) return 1;
+  if (y < 315 && x > 807) return 2;
+  if (y > 245 && y < 560 && x < 340) return 0;
+  if (y > 295 && y < 567 && x > 936) return 1;
   if (x > 317 && x < 950 && y > -65 && y < 704) return "lid";
   return "sky";
 }
@@ -465,34 +612,32 @@ function animateIsland(
       particles.length = 0;
     }
     const reduced = motion.matches;
-    const t = reduced ? 0 : clock;
+    // Keep the current and lights alive in gentle mode, with less travel and no bursts.
+    const strength = reduced ? 0.54 : 1;
+    const t = clock * (reduced ? 0.76 : 1);
     const age = Math.max(0, clock - opened);
     peek += ((hovered === "lid" && age > 2.8 ? 0.16 : 0) - peek) * dt * 10;
     const amount = reduced ? (age < 2.35 ? 0.75 : 0) : Math.max(peek, opening(age));
+    // Move the canvas itself so hit testing follows the island, leaving its label still.
+    const lift = (1 - cos(t * 1.61)) / 2;
+    const drift = sin(t * 1.61) * 1.35 * strength;
+    canvas.style.translate = drift.toFixed(2) + "% " + (-5.9 * lift * strength).toFixed(2) + "%";
     c.clearRect(0, -PAD, SIZE, SIZE + PAD + 2);
+    for (let i = 0; i < 16; i++) {
+      const p = (t * 0.51 + random(i + 32)) % 1;
+      const x = 140 + random(i + 65) * 960 + 23 * sin(i + t * 2);
+      const y = 1198 - p * 265 - Math.abs(x - 627) * 0.32 + lift * 46;
+      c.globalAlpha = sin(p * Math.PI);
+      glow(c, x, y, 37, "#ffdb76", 0.85);
+      fleck(c, x, y, 10 + 6 * sin(t * 3 + i), "#fffada");
+    }
+    c.globalAlpha = 1;
     c.drawImage(base, 0, 0);
     for (let i = 0; i < bunches.length; i++) {
-      const b = bunches[i],
-        g = gusts[i];
+      const g = gusts[i];
       g.speed += (-55 * g.angle - 5 * g.speed) * dt;
       g.angle += g.speed * dt;
-      const sway = sin(t * 1.95 + i * 2.7) * 0.17 + sin(t * 3 + i) * 0.048;
-      const angle = reduced ? 0 : Math.max(-0.36, Math.min(0.36, sway + g.angle));
-      c.save();
-      c.translate(b.x, b.y);
-      c.rotate(angle);
-      c.translate(-b.x, -b.y);
-      if (i !== 2) {
-        c.strokeStyle = "#926733";
-        c.lineWidth = 3;
-        c.beginPath();
-        c.moveTo(b.x, b.y);
-        c.quadraticCurveTo(b.x + 5, b.y - 36, i === 0 ? 266 : 1015, i === 0 ? 547 : 554);
-        c.stroke();
-      }
-      c.drawImage(balloons[i], b.cx - 171, b.cy - 169);
-      glow(c, b.cx, b.cy, 110, "#fff8d0", 0.12 + Math.abs(g.angle));
-      c.restore();
+      balloon(c, balloons[i], i, t, reduced ? 0 : g.angle, strength);
     }
     drawGift(c, lid, t, amount, night);
     waterfall(c, 0, t, splash);
@@ -550,6 +695,7 @@ function animateIsland(
     canvas.removeEventListener("pointercancel", leave);
     canvas.removeEventListener("click", click);
     image.style.visibility = "";
+    canvas.style.translate = "";
     canvas.style.visibility = "";
   };
 }
