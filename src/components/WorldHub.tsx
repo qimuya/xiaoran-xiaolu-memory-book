@@ -64,6 +64,69 @@ function getDefaultIndex(id: IslandId): number {
   return idx >= 0 ? idx : 0;
 }
 
+interface SlotLayout {
+  x: number;
+  y: number;
+  scale: number;
+  opacity: number;
+  zIndex: number;
+}
+
+/**
+ * 原创「居中巨型主岛 + 云海错落四岛」全分辨率响应式空间坐标计算：
+ * - 中央主岛与上/下四角小岛全部直接按当前视口宽高 (w, h) 连续等比缩放，解除硬像素锁死
+ * - 无论 720p、1080p、2K 还是 4K 或拖动浏览器窗口，5 座岛始终同步灵敏缩放、主次分明且零重叠
+ */
+function getCloudArchipelagoLayout(w: number, h: number) {
+  const isCompact = w < 768;
+  if (isCompact) {
+    const heroSize = Math.round(Math.min(w * 0.72, h * 0.44, 340));
+    const rx = w * 0.43;
+    const ry = h * 0.14;
+    const centerY = h * 0.44;
+    const slots: Record<number, SlotLayout> = {
+      0: { x: 0, y: centerY + ry * 0.35, scale: 1, opacity: 1, zIndex: 40 },
+      1: { x: rx * 0.92, y: centerY + ry * 0.92, scale: 0.46, opacity: 0.88, zIndex: 24 },
+      2: { x: rx * 0.72, y: centerY - ry * 1.1, scale: 0.4, opacity: 0.82, zIndex: 16 },
+      [-2]: { x: -rx * 0.72, y: centerY - ry * 1.1, scale: 0.4, opacity: 0.82, zIndex: 16 },
+      [-1]: { x: -rx * 0.92, y: centerY + ry * 0.92, scale: 0.46, opacity: 0.88, zIndex: 24 },
+    };
+    return { isCompact, heroSize, slots };
+  }
+
+  // 桌面端：中央主岛与四周四岛全部按视口连续缩放（不再卡死 460/975 与 905/955 像素上限）
+  const heroSize = Math.round(Math.max(260, Math.min(w * 0.38, h * 0.65, 1320)));
+  const topSatSize = Math.round(Math.max(115, Math.min(w * 0.16, h * 0.27, 540)));
+  const botSatSize = Math.round(Math.max(125, Math.min(w * 0.175, h * 0.29, 590)));
+  const topScale = topSatSize / heroSize;
+  const botScale = botSatSize / heroSize;
+
+  // 顶部为英文标题留出优雅天空，底部为极简胶囊条留出呼吸云海
+  const heroY = Math.min(Math.max(h * 0.485, heroSize / 2 + 86), h - heroSize / 2 - 114);
+
+  const minSideX = heroSize * 0.5 + botSatSize * 0.5 + Math.max(18, w * 0.028);
+  const maxTopX = Math.max(minSideX, w * 0.485 - topSatSize * 0.52);
+  const maxBotX = Math.max(minSideX, w * 0.485 - botSatSize * 0.52);
+  const sideTopX = Math.min(Math.max(w * 0.352, minSideX * 0.95), maxTopX);
+  const sideBotX = Math.min(Math.max(w * 0.37, minSideX), maxBotX);
+
+  const slots: Record<number, SlotLayout> = {
+    0: { x: 0, y: heroY, scale: 1, opacity: 1, zIndex: 40 },
+    [-2]: { x: -sideTopX, y: h * 0.26, scale: topScale, opacity: 0.92, zIndex: 18 },
+    2: { x: sideTopX, y: h * 0.292, scale: topScale, opacity: 0.92, zIndex: 18 },
+    [-1]: { x: -sideBotX, y: h * 0.725, scale: botScale, opacity: 0.96, zIndex: 26 },
+    1: { x: sideBotX, y: h * 0.692, scale: botScale, opacity: 0.96, zIndex: 26 },
+  };
+
+  return { isCompact, heroSize, slots };
+}
+
+function getSignedSlotOffset(idx: number, activeIndex: number, count: number): number {
+  let rel = (idx - activeIndex + count) % count;
+  if (rel > count / 2) rel -= count;
+  return rel;
+}
+
 /**
  * 第二幕：《云端浮空群岛 · 星海环轨》主舞台
  * - ☀️ 晴空晚霞 / 🌙 璀璨星夜 一键丝滑切换
@@ -87,12 +150,10 @@ export function WorldHub({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const wheelLockRef = useRef(0);
+  const hoveredSlotRef = useRef<number | null>(null);
+  const switchPulseRef = useRef(0);
 
   const [activeIndex, setActiveIndex] = useState(() =>
-    getDefaultIndex(activeIslandId),
-  );
-  // 连续角度状态（支持最短路径顺/逆时针无缝旋转，永不倒转 288°）
-  const [orbitStep, setOrbitStep] = useState(() =>
     getDefaultIndex(activeIslandId),
   );
   const [enteringState, setEnteringState] = useState<{
@@ -123,24 +184,19 @@ export function WorldHub({
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  /** 选择某座岛，以最短路径丝滑轮转到屏幕正中央 */
+  /** 选择某座岛，平滑飞入屏幕正中央成为巨型主岛，同时点亮星光航线光浪 */
   const selectIslandByIndex = useCallback(
     (targetIdx: number) => {
       if (enteringState) return;
       const count = WORLD_ISLANDS.length;
       const normalized = ((targetIdx % count) + count) % count;
+      if (normalized !== activeIndex) {
+        switchPulseRef.current = performance.now();
+      }
       setActiveIndex(normalized);
       onActiveIslandChange(WORLD_ISLANDS[normalized].id);
-
-      setOrbitStep((prev) => {
-        const currentMod = ((prev % count) + count) % count;
-        let delta = normalized - currentMod;
-        if (delta > count / 2) delta -= count;
-        if (delta < -count / 2) delta += count;
-        return prev + delta;
-      });
     },
-    [enteringState, onActiveIslandChange],
+    [activeIndex, enteringState, onActiveIslandChange],
   );
 
   const stepOrbit = useCallback(
@@ -148,9 +204,9 @@ export function WorldHub({
       if (enteringState) return;
       const count = WORLD_ISLANDS.length;
       const nextIdx = (activeIndex + dir + count) % count;
+      switchPulseRef.current = performance.now();
       setActiveIndex(nextIdx);
       onActiveIslandChange(WORLD_ISLANDS[nextIdx].id);
-      setOrbitStep((prev) => prev + dir);
     },
     [activeIndex, enteringState, onActiveIslandChange],
   );
@@ -235,56 +291,31 @@ export function WorldHub({
     }
   }, [activeIsland.id, stats]);
 
-  // 计算 5 座岛的 2.5D 黄金五角椭圆星轨坐标（完美适配 2560×1440、1440×900 与手机端）
+  // 计算 5 座岛的「居中巨型主岛 + 云海错落四岛」满屏布局
   const islandTransforms = useMemo(() => {
     const { w, h } = viewport;
-    const isCompact = w < 768;
+    const { heroSize, slots } = getCloudArchipelagoLayout(w, h);
     const count = WORLD_ISLANDS.length;
 
-    // 椭圆轨道几何参数：正前方焦点位(0°)在画面中上方黄金焦点，左右2:2对称分布，顶部天然留白
-    const rx = isCompact ? w * 0.42 : Math.min(w * 0.345, 760);
-    const ry = isCompact ? h * 0.13 : Math.min(h * 0.175, 225);
-    const centerY = isCompact ? h * 0.36 : h * 0.355;
-    const baseIslandSize = isCompact
-      ? Math.min(w * 0.56, 250)
-      : Math.min(Math.max(255, w * 0.215), h * 0.355, 440);
-
     return WORLD_ISLANDS.map((island, idx) => {
-      // 相对当前 orbitStep 的角位移（0 = 正前方中央焦点）
-      const rel = idx - orbitStep;
-      const angle = (rel / count) * Math.PI * 2;
-      const depth = (Math.cos(angle) + 1) / 2; // 1 = 正中央焦点, 0 = 最远后方两侧
-
-      const x = Math.sin(angle) * rx;
-      // 前方居中岛略偏下聚焦、后方左右岛自然升高形成云端群岛纵深感
-      const orbitY = centerY + Math.cos(angle) * ry * 0.78 - (1 - depth) * (h * 0.035);
-      const isFocused = idx === activeIndex;
-      const scale = isCompact
-        ? 0.54 + depth * 0.5
-        : isFocused && island.id === "gift" && w >= 1080 && h >= 690
-          ? 1.19
-          : 0.58 + depth * 0.46;
-      const opacity = 0.74 + depth * 0.26;
-      const zIndex = Math.round(10 + depth * 30);
-      // Reserve the bottom 44% for the terrace and 64px below the island for its label.
-      const y = isFocused && !isCompact
-        ? Math.min(centerY, h * 0.56 - (baseIslandSize * scale) / 2 - 64)
-        : orbitY;
+      const slotOffset = getSignedSlotOffset(idx, activeIndex, count);
+      const slot = slots[slotOffset] ?? slots[0];
+      const isFocused = slotOffset === 0;
 
       return {
         island,
         idx,
-        x,
-        y,
-        scale,
-        opacity,
-        zIndex,
-        depth,
-        size: baseIslandSize,
+        slotOffset,
+        x: slot.x,
+        y: slot.y,
+        scale: slot.scale,
+        opacity: slot.opacity,
+        zIndex: slot.zIndex,
+        size: heroSize,
         isFocused,
       };
     });
-  }, [activeIndex, orbitStep, viewport]);
+  }, [activeIndex, viewport]);
 
   // 全局双氛围 Canvas：发光星轨粒子、晴空樱花瓣 / 星夜极光流星 + 远空游弋发光星鲸 + 萤火虫
   useEffect(() => {
@@ -341,44 +372,144 @@ export function WorldHub({
 
       ctx.clearRect(0, 0, width, height);
 
-      // 1. 柔和发光椭圆星轨光带（连接 5 座岛的视觉星轨）
-      const isCompact = width < 768;
-      const rx = isCompact ? width * 0.42 : Math.min(width * 0.345, 760);
-      const ry = isCompact ? height * 0.13 : Math.min(height * 0.175, 225);
-      const cx = width * 0.5;
-      const cy = (isCompact ? height * 0.36 : height * 0.355) + height * 0.015;
+      // 1. 强连接云海星光魔法航线（外环星图 + 4 条双层柔光星桥 + 往返流星光梭 + 悬停/切岛光浪脉冲）
+      const { slots } = getCloudArchipelagoLayout(width, height);
+      const centerX = width * 0.5;
+      const centerY = slots[0].y;
+      const hoveredSlot = hoveredSlotRef.current;
+      const pulseAge = (now - switchPulseRef.current) / 1000;
+      const switchBoost =
+        pulseAge >= 0 && pulseAge < 1.05 ? Math.sin((pulseAge / 1.05) * Math.PI) : 0;
 
       ctx.save();
-      const ringGrad = ctx.createLinearGradient(cx - rx, cy, cx + rx, cy);
-      if (isNight) {
-        ringGrad.addColorStop(0, "rgba(168, 210, 255, 0.2)");
-        ringGrad.addColorStop(0.5, "rgba(255, 224, 176, 0.58)");
-        ringGrad.addColorStop(1, "rgba(216, 172, 255, 0.24)");
-      } else {
-        ringGrad.addColorStop(0, "rgba(255, 236, 198, 0.25)");
-        ringGrad.addColorStop(0.5, "rgba(255, 248, 226, 0.68)");
-        ringGrad.addColorStop(1, "rgba(255, 216, 234, 0.28)");
-      }
+      ctx.lineCap = "round";
 
-      ctx.strokeStyle = ringGrad;
-      ctx.lineWidth = isNight ? 2.4 : 2.0;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, rx, ry * 0.78, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      // 1a) 外围星图轻柔环线：串联左上(-2) -> 右上(2) -> 右下(1) -> 左下(-1) -> 左上(-2)
+      const outerOrder = [-2, 2, 1, -1];
+      ctx.save();
+      for (let i = 0; i < outerOrder.length; i += 1) {
+        const a = slots[outerOrder[i]];
+        const b = slots[outerOrder[(i + 1) % outerOrder.length]];
+        const ax = centerX + a.x;
+        const ay = a.y;
+        const bx = centerX + b.x;
+        const by = b.y;
+        const mx = (ax + bx) * 0.5;
+        const my = (ay + by) * 0.5 + (i === 0 ? -height * 0.08 : i === 2 ? height * 0.08 : 0);
 
-      // 沿星轨匀速流淌的发光星尘点
-      for (let i = 0; i < 16; i += 1) {
-        const a = (i / 16) * Math.PI * 2 + elapsed * 0.14;
-        const sx = cx + Math.sin(a) * rx;
-        const sy = cy + Math.cos(a) * ry * 0.78;
-        const twinkle = 0.55 + 0.45 * Math.sin(elapsed * 3.1 + i * 1.4);
-        ctx.fillStyle = isNight
-          ? `rgba(255, 236, 186, ${0.85 * twinkle})`
-          : `rgba(255, 255, 255, ${0.9 * twinkle})`;
+        ctx.strokeStyle = isNight
+          ? `rgba(182, 208, 255, ${0.22 + switchBoost * 0.24})`
+          : `rgba(255, 246, 224, ${0.32 + switchBoost * 0.28})`;
+        ctx.lineWidth = isNight ? 1.8 : 1.6;
+        ctx.setLineDash([4, 12]);
+        ctx.lineDashOffset = -elapsed * 12;
         ctx.beginPath();
-        ctx.arc(sx, sy, (1.8 + (i % 3) * 0.8) * twinkle, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(ax, ay);
+        ctx.quadraticCurveTo(mx, my, bx, by);
+        ctx.stroke();
       }
+      ctx.restore();
+
+      // 1b) 4 条核心双层柔光魔法星桥（中央主岛 <-> 周边四座卫星岛）
+      const satelliteKeys = [-2, -1, 1, 2];
+      satelliteKeys.forEach((key, routeIdx) => {
+        const target = slots[key];
+        const tx = centerX + target.x;
+        const ty = target.y;
+        const midX = (centerX + tx) * 0.5;
+        const curveLift = key === -2 || key === 2 ? -height * 0.085 : height * 0.08;
+        const midY = (centerY + ty) * 0.5 + curveLift;
+        const isHot = hoveredSlot === key;
+        const boost = Math.max(isHot ? 1 : 0, switchBoost * 0.9);
+
+        // 底层宽柔光丝带（在粉霞亮背景和星夜暗背景下都一眼通透可见）
+        const glowGrad = ctx.createLinearGradient(centerX, centerY, tx, ty);
+        if (isNight) {
+          glowGrad.addColorStop(0, `rgba(255, 226, 168, ${0.14 + boost * 0.22})`);
+          glowGrad.addColorStop(0.5, `rgba(186, 214, 255, ${0.28 + boost * 0.34})`);
+          glowGrad.addColorStop(1, `rgba(255, 190, 224, ${0.18 + boost * 0.24})`);
+        } else {
+          glowGrad.addColorStop(0, `rgba(255, 248, 222, ${0.22 + boost * 0.26})`);
+          glowGrad.addColorStop(0.5, `rgba(255, 226, 174, ${0.36 + boost * 0.36})`);
+          glowGrad.addColorStop(1, `rgba(255, 198, 222, ${0.26 + boost * 0.28})`);
+        }
+        ctx.setLineDash([]);
+        ctx.strokeStyle = glowGrad;
+        ctx.lineWidth = (isNight ? 13 : 11) + boost * 7;
+        ctx.beginPath();
+        ctx.moveTo(centerX, centerY);
+        ctx.quadraticCurveTo(midX, midY, tx, ty);
+        ctx.stroke();
+
+        // 中层柔和实线主光弧
+        const coreGrad = ctx.createLinearGradient(centerX, centerY, tx, ty);
+        if (isNight) {
+          coreGrad.addColorStop(0, `rgba(255, 240, 196, ${0.24 + boost * 0.35})`);
+          coreGrad.addColorStop(0.5, `rgba(255, 244, 214, ${0.62 + boost * 0.34})`);
+          coreGrad.addColorStop(1, `rgba(202, 226, 255, ${0.42 + boost * 0.36})`);
+        } else {
+          coreGrad.addColorStop(0, `rgba(255, 255, 255, ${0.32 + boost * 0.32})`);
+          coreGrad.addColorStop(0.5, `rgba(255, 252, 236, ${0.76 + boost * 0.24})`);
+          coreGrad.addColorStop(1, `rgba(255, 234, 212, ${0.52 + boost * 0.3})`);
+        }
+        ctx.strokeStyle = coreGrad;
+        ctx.lineWidth = (isNight ? 2.4 : 2.2) + boost * 1.3;
+        ctx.beginPath();
+        ctx.moveTo(centerX, centerY);
+        ctx.quadraticCurveTo(midX, midY, tx, ty);
+        ctx.stroke();
+
+        // 上层流动星尘虚线点缀
+        ctx.strokeStyle = isNight
+          ? `rgba(255, 248, 220, ${0.55 + boost * 0.35})`
+          : `rgba(255, 255, 255, ${0.68 + boost * 0.28})`;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 14]);
+        ctx.lineDashOffset = -elapsed * (28 + boost * 42) * (routeIdx % 2 === 0 ? 1 : -1);
+        ctx.beginPath();
+        ctx.moveTo(centerX, centerY);
+        ctx.quadraticCurveTo(midX, midY, tx, ty);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 每条航线上 3 颗带曳尾光晕的往返流星光梭
+        const cometSpeed = 0.16 + boost * 0.24;
+        for (let k = 0; k < 3; k += 1) {
+          const p = (elapsed * cometSpeed + routeIdx * 0.21 + k / 3) % 1;
+          const fade = Math.sin(p * Math.PI);
+          // 柔和曳尾（5 段渐变小圆点）
+          for (let tail = 4; tail >= 0; tail -= 1) {
+            const tp = Math.max(0, p - tail * 0.018);
+            const mt = 1 - tp;
+            const sx = mt * mt * centerX + 2 * mt * tp * midX + tp * tp * tx;
+            const sy = mt * mt * centerY + 2 * mt * tp * midY + tp * tp * ty;
+            const tailFactor = (5 - tail) / 5;
+            const r = (2.4 + boost * 1.4) * tailFactor;
+            ctx.fillStyle = isNight
+              ? `rgba(255, 240, 190, ${0.85 * fade * tailFactor})`
+              : `rgba(255, 255, 250, ${0.92 * fade * tailFactor})`;
+            ctx.beginPath();
+            ctx.arc(sx, sy, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // 切岛光浪爆发脉冲球（沿 4 条航线同步扩散）
+        if (switchBoost > 0.02) {
+          const wp = Math.min(1, pulseAge / 0.9);
+          const mt = 1 - wp;
+          const wx = mt * mt * centerX + 2 * mt * wp * midX + wp * wp * tx;
+          const wy = mt * mt * centerY + 2 * mt * wp * midY + wp * wp * ty;
+          const rGrad = ctx.createRadialGradient(wx, wy, 0, wx, wy, 22);
+          rGrad.addColorStop(0, `rgba(255, 252, 232, ${0.95 * switchBoost})`);
+          rGrad.addColorStop(0.5, `rgba(255, 206, 230, ${0.55 * switchBoost})`);
+          rGrad.addColorStop(1, "rgba(255, 206, 230, 0)");
+          ctx.fillStyle = rGrad;
+          ctx.beginPath();
+          ctx.arc(wx, wy, 22, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
       ctx.restore();
 
       // 2. 星夜专属彩蛋：半透明星尘发光云鲸在远空星海中悠然游弋 + 随机流星
@@ -537,6 +668,12 @@ export function WorldHub({
           </button>
         </div>
 
+        {/* 顶部正中央通透英文世界标题 */}
+        <div className="hub-world-heading" aria-label="Sky Archipelago">
+          <h1 className="hub-world-title">Sky Archipelago</h1>
+          <p className="hub-world-subtitle">A Floating World of Lu &amp; Ran</p>
+        </div>
+
         <div className="hub-top-actions">
           <button
             type="button"
@@ -581,10 +718,10 @@ export function WorldHub({
         </div>
       </header>
 
-      {/* 中央 2.5D 黄金五角星轨浮空群岛舞台 */}
+      {/* 中央巨型主岛 + 云海错落四岛舞台 */}
       <main className="hub-orbit-stage" aria-label="云端浮空群岛导航">
         {islandTransforms.map(
-          ({ island, idx, x, y, scale, opacity, zIndex, size, isFocused }) => (
+          ({ island, idx, slotOffset, x, y, scale, opacity, zIndex, size, isFocused }) => (
             <button
               key={island.id}
               type="button"
@@ -599,8 +736,15 @@ export function WorldHub({
                 )}px), 0) scale(${scale.toFixed(3)})`,
                 ["--island-accent" as string]: island.accentColor,
                 ["--island-glow" as string]: island.glowColor,
+                ["--label-inv-scale" as string]: (1 / Math.max(scale, 0.25)).toFixed(3),
               }}
               onClick={() => handleIslandClick(idx, island)}
+              onMouseEnter={() => {
+                if (!isFocused) hoveredSlotRef.current = slotOffset;
+              }}
+              onMouseLeave={() => {
+                if (hoveredSlotRef.current === slotOffset) hoveredSlotRef.current = null;
+              }}
               aria-label={
                 isFocused
                   ? `进入 ${island.name}`
@@ -620,59 +764,39 @@ export function WorldHub({
                 />
               </div>
 
-              {/* 侧边岛极简漂浮名称标签；中央聚焦岛显示完整浪漫名片与点击登岛引导 */}
-              <span
-                className={`hub-island-label${isFocused ? " is-focused" : ""}`}
-              >
-                <strong>{island.name}</strong>
-                {isFocused ? (
-                  <small>
-                    {island.id === "gift"
-                      ? "点蝴蝶结拆礼物 · 点小门登岛"
-                      : (isNight ? island.actionLabelNight : island.actionLabelDay) + " · 点击进入"}
-                  </small>
-                ) : null}
-              </span>
+              {/* 仅在侧边非聚焦岛显示极简名称小标；中央聚焦岛的信息已整合至底部轻透控制条，避免标题重复 */}
+              {!isFocused ? (
+                <span className="hub-island-label">
+                  <strong>{island.name}</strong>
+                </span>
+              ) : null}
             </button>
           ),
         )}
       </main>
 
-      {/* 前景：弧形白玉镂空鎏金星盘花藤观云台 + 牵手小芦小冉 + 专属对话气泡 */}
-      <div className="hub-terrace-layer" aria-hidden="true">
-        {/* 夜晚模式下在露台两侧星灯柱与地面星盘点亮温暖橘金光晕 */}
-        <div className="hub-terrace-lantern is-left" />
-        <div className="hub-terrace-lantern is-right" />
-        <div className="hub-terrace-compass-glow" />
-
-        <img
-          src="/images/hub/terrace-couple.webp"
-          alt=""
-          className="hub-terrace-img"
-          decoding="async"
-        />
-
-        {/* 小巧思：当聚焦到带台词的岛（如「一起吃」甜品岛），小冉弹出「我要吃瘦肉丸！」气泡 */}
+      {/* 底部极简轻透选岛控制条 + 专属双人台词彩蛋气泡 */}
+      <footer className="hub-bottom-dock">
+        {/* 小巧思：聚焦到带台词的岛（如「一起吃」甜品岛）时，在底部控制条上方弹出可爱对话气泡 */}
         {activeIsland.coupleQuote && !enteringState ? (
           <div
             key={activeIsland.id}
             className={`hub-couple-quote is-${activeIsland.coupleQuote.speaker}`}
+            aria-live="polite"
           >
             <div className="hub-quote-bubble is-main">
-              <span className="hub-quote-heart">♡</span>
-              {activeIsland.coupleQuote.text}
+              <span className="hub-quote-tag is-ran">♡ 小冉</span>
+              <span>{activeIsland.coupleQuote.text}</span>
             </div>
             {activeIsland.coupleQuote.reply ? (
               <div className="hub-quote-bubble is-reply">
-                {activeIsland.coupleQuote.reply}
+                <span className="hub-quote-tag is-lu">小芦</span>
+                <span>{activeIsland.coupleQuote.reply}</span>
               </div>
             ) : null}
           </div>
         ) : null}
-      </div>
 
-      {/* 底部极简胶囊切换器（呼应视频二的高级克制感） */}
-      <footer className="hub-bottom-dock">
         <div className="hub-dock-switcher">
           <button
             type="button"
@@ -683,22 +807,46 @@ export function WorldHub({
             ‹
           </button>
 
-          <button
-            type="button"
-            className="hub-dock-center"
+          <div
+            className="hub-dock-bar"
+            role="button"
+            tabIndex={0}
             onClick={() => launchIntoIsland(activeIsland)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                launchIntoIsland(activeIsland);
+              }
+            }}
           >
-            <span className="hub-dock-eyebrow">
-              {activeIsland.englishTag} · {islandBadgeText}
-            </span>
-            <strong className="hub-dock-title">{activeIsland.name}</strong>
-            <span className="hub-dock-sub">
-              {activeIsland.subtitle}
-            </span>
+            <div className="hub-dock-meta">
+              <div className="hub-dock-title-row">
+                <strong className="hub-dock-title">{activeIsland.name}</strong>
+                <span className="hub-dock-badge">{islandBadgeText}</span>
+              </div>
+              <span className="hub-dock-hint">
+                {activeIsland.id === "gift"
+                  ? "点蝴蝶结拆礼物 · 点小门登岛"
+                  : activeIsland.id === "ferris"
+                    ? "点摩天轮/风车/彩旗互动 · 点热气球起飞登岛"
+                    : activeIsland.id === "moon"
+                      ? "点秋千推一推 · 点池塘戏锦鲤 · 点击进入"
+                      : activeIsland.id === "cake"
+                        ? "点餐桌吃瘦肉丸 · 点茶壶倒热茶 · 点击进入"
+                        : activeIsland.id === "camera"
+                          ? "点拍照咔嚓拍立得 · 点相簿翻页 · 点击进入"
+                          : activeIsland.subtitle}
+              </span>
+            </div>
+
             <span className="hub-dock-cta">
-              ✨ {activeIsland.ctaText} ›
+              ✨{" "}
+              {activeIsland.id === "camera" && isNight
+                ? "乘蒲公英飘飞"
+                : activeIsland.ctaText}{" "}
+              ›
             </span>
-          </button>
+          </div>
 
           <button
             type="button"

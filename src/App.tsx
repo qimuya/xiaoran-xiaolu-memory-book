@@ -47,7 +47,11 @@ type DevPreviewMode = "opening" | "hub" | null;
 const HUB_PRELOAD_IMAGES = [
   "/images/hub/sky-day.webp",
   "/images/hub/sky-night.webp",
-  "/images/hub/terrace-couple.webp",
+  "/images/hub/ferris-balloon.webp",
+  "/images/hub/moon-day-sunring.webp",
+  "/images/hub/moon-night-crescent.webp",
+  "/images/hub/sky-whale.webp",
+  "/images/hub/cake-teapot.webp",
   ...WORLD_ISLANDS.map((island) => island.image),
 ];
 
