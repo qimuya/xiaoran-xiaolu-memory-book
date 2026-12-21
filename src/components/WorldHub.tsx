@@ -57,6 +57,22 @@ interface ShootingStar {
   len: number;
   life: number;
   maxLife: number;
+  tier: "hero" | "distant";
+  tint: string;
+  glowTint: string;
+  width: number;
+}
+
+interface KunSpark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  life: number;
+  maxLife: number;
+  kind: "bubble" | "spark";
+  color: string;
 }
 
 function getDefaultIndex(id: IslandId): number {
@@ -86,10 +102,10 @@ function getCloudArchipelagoLayout(w: number, h: number) {
     const centerY = h * 0.44;
     const slots: Record<number, SlotLayout> = {
       0: { x: 0, y: centerY + ry * 0.35, scale: 1, opacity: 1, zIndex: 40 },
-      1: { x: rx * 0.92, y: centerY + ry * 0.92, scale: 0.46, opacity: 0.88, zIndex: 24 },
-      2: { x: rx * 0.72, y: centerY - ry * 1.1, scale: 0.4, opacity: 0.82, zIndex: 16 },
-      [-2]: { x: -rx * 0.72, y: centerY - ry * 1.1, scale: 0.4, opacity: 0.82, zIndex: 16 },
-      [-1]: { x: -rx * 0.92, y: centerY + ry * 0.92, scale: 0.46, opacity: 0.88, zIndex: 24 },
+      1: { x: rx * 0.92, y: centerY + ry * 0.92, scale: 0.46, opacity: 1, zIndex: 24 },
+      2: { x: rx * 0.72, y: centerY - ry * 1.1, scale: 0.4, opacity: 1, zIndex: 16 },
+      [-2]: { x: -rx * 0.72, y: centerY - ry * 1.1, scale: 0.4, opacity: 1, zIndex: 16 },
+      [-1]: { x: -rx * 0.92, y: centerY + ry * 0.92, scale: 0.46, opacity: 1, zIndex: 24 },
     };
     return { isCompact, heroSize, slots };
   }
@@ -112,10 +128,10 @@ function getCloudArchipelagoLayout(w: number, h: number) {
 
   const slots: Record<number, SlotLayout> = {
     0: { x: 0, y: heroY, scale: 1, opacity: 1, zIndex: 40 },
-    [-2]: { x: -sideTopX, y: h * 0.26, scale: topScale, opacity: 0.92, zIndex: 18 },
-    2: { x: sideTopX, y: h * 0.292, scale: topScale, opacity: 0.92, zIndex: 18 },
-    [-1]: { x: -sideBotX, y: h * 0.725, scale: botScale, opacity: 0.96, zIndex: 26 },
-    1: { x: sideBotX, y: h * 0.692, scale: botScale, opacity: 0.96, zIndex: 26 },
+    [-2]: { x: -sideTopX, y: h * 0.26, scale: topScale, opacity: 1, zIndex: 18 },
+    2: { x: sideTopX, y: h * 0.292, scale: topScale, opacity: 1, zIndex: 18 },
+    [-1]: { x: -sideBotX, y: h * 0.725, scale: botScale, opacity: 1, zIndex: 26 },
+    1: { x: sideBotX, y: h * 0.692, scale: botScale, opacity: 1, zIndex: 26 },
   };
 
   return { isCompact, heroSize, slots };
@@ -355,8 +371,56 @@ export function WorldHub({
     }));
 
     const shootingStars: ShootingStar[] = [];
-    let shootTimer = 1.6;
-    let whaleX = -220;
+    const kunSparks: KunSpark[] = [];
+    let shootTimer = 0.22;
+    let showerTimer = 3.2;
+    let kunSparkTimer = 0;
+
+    // 预加载星夜专属透明水波光纱星鲲（精修版 1：清透冰蓝焦散丝纱）
+    const kunImg = new Image();
+    kunImg.decoding = "async";
+    kunImg.src = "/images/hub/night-spirit-kun.webp?v=2";
+
+    // 灵鲲起始放在可见左偏中上方夜空，切换星夜瞬间就能看到它优雅游过！
+    let whaleX = width * 0.22;
+    let prevWhaleY = height * 0.175;
+
+    const meteorPalettes = [
+      { tint: "242, 250, 255", glow: "148, 218, 255" }, // 冰蓝星光
+      { tint: "255, 250, 232", glow: "255, 218, 146" }, // 暖金星辉
+      { tint: "255, 238, 252", glow: "212, 178, 255" }, // 丁香樱紫
+    ];
+
+    const spawnShootingStar = (forceHero = false, offsetX = 0, offsetY = 0) => {
+      const isHero = forceHero || Math.random() < 0.68;
+      const palette = meteorPalettes[Math.floor(Math.random() * meteorPalettes.length)];
+      const angle = (Math.PI * (146 + Math.random() * 14)) / 180; // 右上向西南飒爽斜掠
+      const speed = isHero
+        ? 1280 + Math.random() * 640
+        : 1520 + Math.random() * 580;
+      const baseX = width * (0.24 + Math.random() * 0.86) + offsetX;
+      const baseY = height * (0.015 + Math.random() * 0.36) + offsetY;
+      shootingStars.push({
+        x: baseX,
+        y: baseY,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        len: isHero ? 210 + Math.random() * 160 : 120 + Math.random() * 85,
+        life: 0,
+        maxLife: isHero ? 0.46 + Math.random() * 0.22 : 0.3 + Math.random() * 0.16,
+        tier: isHero ? "hero" : "distant",
+        tint: palette.tint,
+        glowTint: palette.glow,
+        width: isHero ? 2.2 + Math.random() * 1.3 : 1.2 + Math.random() * 0.55,
+      });
+    };
+
+    if (isNight) {
+      // 进入星夜先送上三颗错落划过的迎宾流星
+      spawnShootingStar(true);
+      spawnShootingStar(true, -160, 48);
+      spawnShootingStar(false);
+    }
 
     window.addEventListener("resize", resize);
 
@@ -512,47 +576,137 @@ export function WorldHub({
       });
       ctx.restore();
 
-      // 2. 星夜专属彩蛋：半透明星尘发光云鲸在远空星海中悠然游弋 + 随机流星
+      // 2. 星夜专属动漫彩蛋：28 段柔性脊椎波浪游动的发光星海灵鲲 + 高速多层次动漫流星雨
       if (isNight) {
-        whaleX += 24 * dt;
-        if (whaleX > width + 260) {
-          whaleX = -260;
+        const kunW = Math.max(240, Math.min(width * 0.22, 470));
+        const kunSpeed = Math.max(46, width * 0.032);
+        whaleX += kunSpeed * dt;
+        if (whaleX > width + kunW * 0.72) {
+          whaleX = -kunW * 0.72;
         }
-        const whaleY = height * 0.17 + Math.sin(elapsed * 0.65) * 18;
-        const tailWave = Math.sin(elapsed * 3.2) * 7;
+        const whaleY =
+          height * 0.175 +
+          Math.sin(elapsed * 0.58) * Math.min(46, height * 0.034) +
+          Math.cos(elapsed * 0.27) * 14;
+        const dyVel = (whaleY - prevWhaleY) / Math.max(dt, 0.008);
+        prevWhaleY = whaleY;
+        const pitch = Math.max(-0.16, Math.min(0.16, Math.atan2(dyVel, kunSpeed) * 0.42));
 
-        ctx.save();
-        ctx.translate(whaleX, whaleY);
-        ctx.globalAlpha = 0.44;
-        const wGrad = ctx.createLinearGradient(-85, 0, 85, 0);
-        wGrad.addColorStop(0, "rgba(182, 160, 255, 0.2)");
-        wGrad.addColorStop(0.55, "rgba(148, 212, 255, 0.78)");
-        wGrad.addColorStop(1, "rgba(255, 230, 250, 0.92)");
-        ctx.fillStyle = wGrad;
-        ctx.beginPath();
-        ctx.moveTo(74, 4);
-        ctx.bezierCurveTo(72, -26, 16, -34, -36, -12);
-        ctx.quadraticCurveTo(-66, -2, -92, -14 + tailWave);
-        ctx.quadraticCurveTo(-78, 2 + tailWave * 0.5, -96, 18 + tailWave);
-        ctx.quadraticCurveTo(-64, 14, -36, 14);
-        ctx.bezierCurveTo(16, 26, 70, 24, 74, 4);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+        // 持续生成尾后冰蓝星河光尘与上浮透明星泡
+        kunSparkTimer -= dt;
+        if (kunSparkTimer <= 0 && kunSparks.length < 44) {
+          kunSparkTimer = 0.065;
+          const tailOffsetX = -kunW * (0.28 + Math.random() * 0.22);
+          const tailOffsetY = (Math.random() - 0.5) * kunW * 0.16;
+          const isBubble = Math.random() < 0.42;
+          kunSparks.push({
+            x: whaleX + tailOffsetX,
+            y: whaleY + tailOffsetY,
+            vx: -18 - Math.random() * 34,
+            vy: isBubble ? -14 - Math.random() * 20 : (Math.random() - 0.5) * 18,
+            size: isBubble ? 2.4 + Math.random() * 3.8 : 1.8 + Math.random() * 3.2,
+            life: 0,
+            maxLife: 1.4 + Math.random() * 1.4,
+            kind: isBubble ? "bubble" : "spark",
+            color:
+              Math.random() < 0.55
+                ? "#9be6ff"
+                : Math.random() < 0.8
+                  ? "#d8c2ff"
+                  : "#fff7dc",
+          });
+        }
 
-        // 周期性划过夜空的柔美流星
+        // 先绘制灵鲲尾迹星泡与星河碎光
+        for (let i = kunSparks.length - 1; i >= 0; i -= 1) {
+          const sp = kunSparks[i];
+          sp.life += dt;
+          if (sp.life >= sp.maxLife) {
+            kunSparks.splice(i, 1);
+            continue;
+          }
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          const p = sp.life / sp.maxLife;
+          const fade = Math.sin(p * Math.PI);
+          ctx.save();
+          ctx.globalAlpha = fade * (sp.kind === "bubble" ? 0.58 : 0.84);
+          if (sp.kind === "bubble") {
+            ctx.strokeStyle = sp.color;
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.arc(sp.x, sp.y, sp.size * (0.8 + p * 0.4), 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+            ctx.beginPath();
+            ctx.arc(sp.x - sp.size * 0.28, sp.y - sp.size * 0.28, sp.size * 0.25, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // 四角发光动漫星芒
+            ctx.translate(sp.x, sp.y);
+            ctx.fillStyle = sp.color;
+            const r = sp.size * (0.7 + 0.5 * Math.sin(elapsed * 8 + i));
+            ctx.beginPath();
+            ctx.moveTo(0, -r * 1.9);
+            ctx.quadraticCurveTo(r * 0.22, -r * 0.22, r * 1.9, 0);
+            ctx.quadraticCurveTo(r * 0.22, r * 0.22, 0, r * 1.9);
+            ctx.quadraticCurveTo(-r * 0.22, r * 0.22, -r * 1.9, 0);
+            ctx.quadraticCurveTo(-r * 0.22, -r * 0.22, 0, -r * 1.9);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // 绘制 28 段柔性波浪游动的透明水波光纱星鲲（精准保留清透焦散纹理，零硬光晕边界）
+        if (kunImg.complete && kunImg.naturalWidth > 0) {
+          const kunWFinal = Math.max(270, Math.min(width * 0.245, 520));
+          const kunH = kunWFinal * (kunImg.naturalHeight / kunImg.naturalWidth);
+          ctx.save();
+          ctx.translate(whaleX, whaleY);
+          ctx.rotate(pitch);
+
+          // 28 段柔性脊椎正弦波浪游动形变：头部沉稳清透（右侧 u->1），双叉琉璃燕尾轻盈舒展摆动（左侧 u->0）
+          const slices = 28;
+          const sw = kunImg.naturalWidth / slices;
+          const dw = kunWFinal / slices;
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
+          ctx.globalAlpha = 0.94;
+          for (let i = 0; i < slices; i += 1) {
+            const u = i / (slices - 1); // 0 = 燕尾尖, 1 = 鲲首
+            const flex = Math.pow(1 - u, 1.45);
+            const waveY = Math.sin(elapsed * 2.15 - (1 - u) * 3.45) * kunH * 0.088 * flex;
+            const sx = i * sw;
+            const dx = -kunWFinal * 0.5 + i * dw;
+            ctx.drawImage(
+              kunImg,
+              sx,
+              0,
+              sw + 0.9,
+              kunImg.naturalHeight,
+              dx,
+              -kunH * 0.5 + waveY,
+              dw + 0.8,
+              kunH,
+            );
+          }
+
+          ctx.restore();
+        }
+
+        // 高速多层次星夜流星雨（频繁单颗 + 周期性 3~5 颗浪漫流星群）
         shootTimer -= dt;
         if (shootTimer <= 0) {
-          shootTimer = 2.8 + Math.random() * 3.5;
-          shootingStars.push({
-            x: width * (0.2 + Math.random() * 0.7),
-            y: height * (0.04 + Math.random() * 0.22),
-            vx: -340 - Math.random() * 180,
-            vy: 140 + Math.random() * 90,
-            len: 95 + Math.random() * 65,
-            life: 0,
-            maxLife: 0.72,
-          });
+          shootTimer = 0.26 + Math.random() * 0.58;
+          spawnShootingStar();
+        }
+        showerTimer -= dt;
+        if (showerTimer <= 0) {
+          showerTimer = 2.6 + Math.random() * 2.0;
+          const burst = 3 + Math.floor(Math.random() * 3);
+          for (let b = 0; b < burst; b += 1) {
+            spawnShootingStar(b < 2, (b - 1.5) * 105, b * 34);
+          }
         }
 
         for (let i = shootingStars.length - 1; i >= 0; i -= 1) {
@@ -564,19 +718,65 @@ export function WorldHub({
           }
           s.x += s.vx * dt;
           s.y += s.vy * dt;
-          const fade = Math.sin((s.life / s.maxLife) * Math.PI);
+          const progress = s.life / s.maxLife;
+          const fade = Math.sin(progress * Math.PI);
           const mag = Math.hypot(s.vx, s.vy);
-          const tx = s.x - (s.vx / mag) * s.len;
-          const ty = s.y - (s.vy / mag) * s.len;
-          const sg = ctx.createLinearGradient(s.x, s.y, tx, ty);
-          sg.addColorStop(0, `rgba(255, 252, 240, ${0.95 * fade})`);
-          sg.addColorStop(1, "rgba(255, 252, 240, 0)");
-          ctx.strokeStyle = sg;
-          ctx.lineWidth = 2.2;
+          const ux = s.vx / mag;
+          const uy = s.vy / mag;
+          const currentLen = s.len * (0.55 + 0.45 * fade);
+          const tx = s.x - ux * currentLen;
+          const ty = s.y - uy * currentLen;
+
+          ctx.save();
+          ctx.lineCap = "round";
+          // 外层彩色流光彗尾
+          if (s.tier === "hero") {
+            const outerGrad = ctx.createLinearGradient(s.x, s.y, tx, ty);
+            outerGrad.addColorStop(0, `rgba(${s.glowTint}, ${0.58 * fade})`);
+            outerGrad.addColorStop(0.45, `rgba(${s.glowTint}, ${0.22 * fade})`);
+            outerGrad.addColorStop(1, `rgba(${s.glowTint}, 0)`);
+            ctx.strokeStyle = outerGrad;
+            ctx.lineWidth = s.width * 2.8;
+            ctx.beginPath();
+            ctx.moveTo(s.x, s.y);
+            ctx.lineTo(tx, ty);
+            ctx.stroke();
+          }
+
+          // 内核锋利冰白彗尾
+          const coreGrad = ctx.createLinearGradient(s.x, s.y, tx, ty);
+          coreGrad.addColorStop(0, `rgba(255, 255, 255, ${0.98 * fade})`);
+          coreGrad.addColorStop(0.32, `rgba(${s.tint}, ${0.72 * fade})`);
+          coreGrad.addColorStop(1, `rgba(${s.tint}, 0)`);
+          ctx.strokeStyle = coreGrad;
+          ctx.lineWidth = s.width;
           ctx.beginPath();
           ctx.moveTo(s.x, s.y);
           ctx.lineTo(tx, ty);
           ctx.stroke();
+
+          // 主流星头部璀璨十字星芒 + 柔光核
+          if (s.tier === "hero") {
+            const headGlow = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 13);
+            headGlow.addColorStop(0, `rgba(255, 255, 255, ${0.95 * fade})`);
+            headGlow.addColorStop(0.4, `rgba(${s.glowTint}, ${0.55 * fade})`);
+            headGlow.addColorStop(1, `rgba(${s.glowTint}, 0)`);
+            ctx.fillStyle = headGlow;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, 13, 0, Math.PI * 2);
+            ctx.fill();
+
+            const sr = 5.5 + 3.5 * fade;
+            ctx.fillStyle = `rgba(255, 255, 255, ${0.95 * fade})`;
+            ctx.beginPath();
+            ctx.moveTo(s.x, s.y - sr);
+            ctx.quadraticCurveTo(s.x + 1.1, s.y - 1.1, s.x + sr, s.y);
+            ctx.quadraticCurveTo(s.x + 1.1, s.y + 1.1, s.x, s.y + sr);
+            ctx.quadraticCurveTo(s.x - 1.1, s.y + 1.1, s.x - sr, s.y);
+            ctx.quadraticCurveTo(s.x - 1.1, s.y - 1.1, s.x, s.y - sr);
+            ctx.fill();
+          }
+          ctx.restore();
         }
       }
 
@@ -761,6 +961,7 @@ export function WorldHub({
                   name={island.name}
                   isNight={isNight}
                   isFocused={isFocused}
+                  visualScale={scale}
                 />
               </div>
 

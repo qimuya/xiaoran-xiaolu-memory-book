@@ -1,4 +1,10 @@
 import { useEffect, useRef } from "react";
+import {
+  buildMipChain,
+  computeIslandCanvasWidth,
+  createHiResCanvas,
+  pickMipCanvas,
+} from "../utils/islandCanvas";
 
 type Point = { x: number; y: number };
 type Context = CanvasRenderingContext2D;
@@ -8,6 +14,7 @@ type Props = {
   name: string;
   isFocused: boolean;
   isNight: boolean;
+  visualScale?: number;
 };
 
 // 对齐 GiftIsland 的 1254 基准坐标系；顶部留 180px，左右各留 64px 安全余量确保左侧热气球绝不裁切
@@ -178,36 +185,42 @@ function fleck(c: Context, x: number, y: number, r: number, color: string, heart
  * - vineSprites: 4 缕独立垂藤，固定顶部根部随风轻摆
  */
 function rig(image: HTMLImageElement) {
-  const makeLayer = (w = SIZE, h = SIZE) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    return canvas.getContext("2d")!;
-  };
+  const artSize = Math.max(SIZE, Math.min(2048, image.naturalWidth || SIZE));
+  const artScale = artSize / SIZE;
 
-  const base = makeLayer();
-  base.drawImage(image, 0, 0, SIZE, SIZE);
+  const base = createHiResCanvas(artSize, artSize);
+  base.drawImage(image, 0, 0, artSize, artSize);
 
-  const aFrame = makeLayer();
+  const aFrame = createHiResCanvas(artSize, artSize);
   aFrame.save();
+  aFrame.scale(artScale, artScale);
   aFrame.clip(new Path2D(A_FRAME_PATH));
-  aFrame.drawImage(base.canvas, 0, 0);
+  aFrame.drawImage(base.canvas, 0, 0, SIZE, SIZE);
   aFrame.restore();
 
   const vineSprites = VINES.map(({ path, x, y, width, height }) => {
     const p2d = new Path2D(path);
-    const part = makeLayer(width, height);
+    const part = createHiResCanvas(width * artScale, height * artScale);
+    part.save();
+    part.scale(artScale, artScale);
     part.translate(-x, -y);
     part.clip(p2d);
-    part.drawImage(base.canvas, 0, 0);
+    part.drawImage(base.canvas, 0, 0, SIZE, SIZE);
+    part.restore();
+
     base.save();
+    base.scale(artScale, artScale);
     base.clip(p2d);
     base.clearRect(0, 0, SIZE, SIZE);
     base.restore();
     return part.canvas;
   });
 
-  return { base: base.canvas, aFrame: aFrame.canvas, vineSprites };
+  return {
+    baseMips: buildMipChain(base.canvas),
+    aFrameMips: buildMipChain(aFrame.canvas),
+    vineSprites,
+  };
 }
 
 function drawSwayVines(c: Context, sprites: HTMLCanvasElement[], t: number, strength: number) {
@@ -215,7 +228,7 @@ function drawSwayVines(c: Context, sprites: HTMLCanvasElement[], t: number, stre
     const sway = (0.145 * sin(t * 2.55 + i * 1.8) + 0.04 * sin(t * 4.2 + i)) * strength;
     c.save();
     c.transform(1, 0, sway, 1, vine.x, vine.y);
-    c.drawImage(sprites[i], 0, 0);
+    c.drawImage(sprites[i], 0, 0, vine.width, vine.height);
     c.restore();
   }
 }
@@ -870,24 +883,26 @@ function animateFerrisIsland(
   canvas: HTMLCanvasElement,
   image: HTMLImageElement,
   balloonImg: HTMLImageElement | null,
-  state: { current: { focused: boolean; night: boolean } },
+  state: { current: { focused: boolean; night: boolean; visualScale: number } },
 ) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const c = ctx;
-  const { base, aFrame, vineSprites } = rig(image);
+  const { baseMips, aFrameMips, vineSprites } = rig(image);
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
+  let appliedVisualScale = state.current.visualScale;
+  let currentBasePx = SIZE;
   const resize = () => {
-    const width = Math.min(
-      TOTAL_W,
-      Math.ceil(canvas.clientWidth * Math.max(2, window.devicePixelRatio)),
-    );
+    appliedVisualScale = state.current.visualScale;
+    const width = computeIslandCanvasWidth(canvas.clientWidth, TOTAL_W, appliedVisualScale);
     const scale = width / TOTAL_W;
     canvas.width = width;
     canvas.height = Math.ceil(TOTAL_H * scale);
+    currentBasePx = SIZE * scale;
     c.setTransform(scale, 0, 0, scale, PAD_X * scale, PAD_TOP * scale);
-    c.imageSmoothingQuality = "medium";
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = "high";
   };
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
@@ -1013,7 +1028,10 @@ function animateFerrisIsland(
 
   function draw(now: number) {
     frame = requestAnimationFrame(draw);
-    const { focused, night } = state.current;
+    const { focused, night, visualScale } = state.current;
+    if (Math.abs(appliedVisualScale - visualScale) > 0.02) {
+      resize();
+    }
     if (now - last < (focused ? 14 : 40)) return;
     const elapsed = (now - last) / 1000;
     const dt = Math.min(elapsed, 0.05);
@@ -1062,13 +1080,13 @@ function animateFerrisIsland(
     // 3) 岩底 3 颗独立缓浮的小浮石
     drawFloatingStones(c, t, strength, night);
 
-    // 4) 浮空岛主体与垂摆绿藤
-    c.drawImage(base, 0, 0);
+    // 4) 浮空岛主体（Mipmap 锐利层）与垂摆绿藤
+    c.drawImage(pickMipCanvas(baseMips, currentBasePx), 0, 0, SIZE, SIZE);
     drawSwayVines(c, vineSprites, t, strength);
 
     // 5) 正面真旋转摩天轮大轮盘 & 12 个放大约 12% 的竖直马卡龙座舱，前景 A 字支架与鎏金轴遮挡
     drawFerrisWheel(c, wheelAngle, t, night, wheelBoost);
-    c.drawImage(aFrame, 0, 0);
+    c.drawImage(pickMipCanvas(aFrameMips, currentBasePx), 0, 0, SIZE, SIZE);
 
     const hubPulse = 0.5 + 0.5 * sin(t * 3.8);
     glow(
@@ -1177,14 +1195,15 @@ export function FerrisIsland({
   name,
   isFocused,
   isNight,
+  visualScale = 1,
 }: Props) {
   const art = useRef<HTMLImageElement>(null);
   const surface = useRef<HTMLCanvasElement>(null);
-  const state = useRef({ focused: isFocused, night: isNight });
+  const state = useRef({ focused: isFocused, night: isNight, visualScale });
 
   useEffect(() => {
-    state.current = { focused: isFocused, night: isNight };
-  }, [isFocused, isNight]);
+    state.current = { focused: isFocused, night: isNight, visualScale };
+  }, [isFocused, isNight, visualScale]);
 
   useEffect(() => {
     const img = art.current;

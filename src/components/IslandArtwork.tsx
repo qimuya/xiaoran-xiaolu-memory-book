@@ -11,6 +11,7 @@ interface IslandArtworkProps {
   name: string;
   isNight: boolean;
   isFocused: boolean;
+  visualScale?: number;
 }
 
 /**
@@ -23,6 +24,7 @@ export function IslandArtwork({
   name,
   isNight,
   isFocused,
+  visualScale = 1,
 }: IslandArtworkProps) {
   const wrapClass = `island-artwork-wrap island-kind-${id} ${isNight ? "is-night" : "is-day"}${
     isFocused ? " is-focused" : ""
@@ -32,15 +34,45 @@ export function IslandArtwork({
     <div className={wrapClass}>
       <div className="island-ambient-aura" aria-hidden="true" />
       {id === "gift" ? (
-        <GiftIsland image={image} name={name} isFocused={isFocused} isNight={isNight} />
+        <GiftIsland
+          image={image}
+          name={name}
+          isFocused={isFocused}
+          isNight={isNight}
+          visualScale={visualScale}
+        />
       ) : id === "ferris" ? (
-        <FerrisIsland image={image} name={name} isFocused={isFocused} isNight={isNight} />
+        <FerrisIsland
+          image={image}
+          name={name}
+          isFocused={isFocused}
+          isNight={isNight}
+          visualScale={visualScale}
+        />
       ) : id === "moon" ? (
-        <MoonIsland image={image} name={name} isFocused={isFocused} isNight={isNight} />
+        <MoonIsland
+          image={image}
+          name={name}
+          isFocused={isFocused}
+          isNight={isNight}
+          visualScale={visualScale}
+        />
       ) : id === "cake" ? (
-        <CakeIsland image={image} name={name} isFocused={isFocused} isNight={isNight} />
+        <CakeIsland
+          image={image}
+          name={name}
+          isFocused={isFocused}
+          isNight={isNight}
+          visualScale={visualScale}
+        />
       ) : (
-        <CameraIsland image={image} name={name} isFocused={isFocused} isNight={isNight} />
+        <CameraIsland
+          image={image}
+          name={name}
+          isFocused={isFocused}
+          isNight={isNight}
+          visualScale={visualScale}
+        />
       )}
     </div>
   );

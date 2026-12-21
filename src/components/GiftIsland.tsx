@@ -1,8 +1,20 @@
 import { useEffect, useRef } from "react";
+import {
+  buildMipChain,
+  computeIslandCanvasWidth,
+  createHiResCanvas,
+  pickMipCanvas,
+} from "../utils/islandCanvas";
 
 type Point = { x: number; y: number };
 type Context = CanvasRenderingContext2D;
-type Props = { image: string; name: string; isFocused: boolean; isNight: boolean };
+type Props = {
+  image: string;
+  name: string;
+  isFocused: boolean;
+  isNight: boolean;
+  visualScale?: number;
+};
 
 // Artwork coordinates. Allow space above the bow for the lid and airborne petals.
 const SIZE = 1254;
@@ -135,22 +147,21 @@ function fleck(c: Context, x: number, y: number, r: number, color: string, heart
 // Separate rigid parts once at native resolution. The loose strings are drawn
 // between moving knots and fixed anchors, independently of the painted house.
 function rig(image: HTMLImageElement) {
-  const layer = () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = SIZE;
-    return canvas.getContext("2d")!;
-  };
-  const base = layer();
-  base.drawImage(image, 0, 0, SIZE, SIZE);
+  const artSize = Math.max(SIZE, Math.min(2048, image.naturalWidth || SIZE));
+  const artScale = artSize / SIZE;
+  const base = createHiResCanvas(artSize, artSize);
+  base.drawImage(image, 0, 0, artSize, artSize);
   const take = (d: string, x: number, y: number, w: number, h: number) => {
     const path = new Path2D(d);
-    const part = layer();
-    part.canvas.width = w;
-    part.canvas.height = h;
+    const part = createHiResCanvas(w * artScale, h * artScale);
+    part.save();
+    part.scale(artScale, artScale);
     part.translate(-x, -y);
     part.clip(path);
-    part.drawImage(base.canvas, 0, 0);
+    part.drawImage(base.canvas, 0, 0, SIZE, SIZE);
+    part.restore();
     base.save();
+    base.scale(artScale, artScale);
     base.clip(path);
     base.clearRect(0, 0, SIZE, SIZE);
     base.restore();
@@ -161,6 +172,7 @@ function rig(image: HTMLImageElement) {
   const vineSprites = vines.map(({ path, x, y, width, height }) => take(path, x, y, width, height));
   // Let the animated water break into spray instead of ending in a painted blob.
   base.save();
+  base.scale(artScale, artScale);
   base.globalCompositeOperation = "destination-out";
   const fade = base.createLinearGradient(0, 961, 0, 1120);
   fade.addColorStop(0, "transparent");
@@ -168,7 +180,7 @@ function rig(image: HTMLImageElement) {
   base.fillStyle = fade;
   for (const x of [311, 985]) base.fillRect(x - 85, 961, 170, 293);
   base.restore();
-  return { base: base.canvas, balloons, lid, vineSprites };
+  return { baseMips: buildMipChain(base.canvas), balloons, lid, vineSprites };
 }
 
 function swayVines(c: Context, sprites: HTMLCanvasElement[], t: number, strength: number) {
@@ -178,7 +190,7 @@ function swayVines(c: Context, sprites: HTMLCanvasElement[], t: number, strength
     c.save();
     // Shear the hanging leaves horizontally, fixing the top row at the root.
     c.transform(1, 0, sway, 1, x, y);
-    c.drawImage(sprites[i], 0, 0);
+    c.drawImage(sprites[i], 0, 0, vine.width, vine.height);
     c.restore();
   }
 }
@@ -212,7 +224,7 @@ function balloon(
   }
   c.translate(b.cx + dx, b.cy + dy);
   c.rotate(turn);
-  c.drawImage(sprite, -171, -169);
+  c.drawImage(sprite, -171, -169, 342, 353);
   glow(c, 0, 0, 110, "#fff8d0", 0.12 + Math.abs(gust));
   c.restore();
 }
@@ -423,7 +435,7 @@ function drawGift(c: Context, lid: HTMLCanvasElement, t: number, amount: number,
   }
   c.translate(640, 425 - gap);
   c.rotate(-0.085 * amount + sin(t * 4) * 0.017 * amount);
-  c.drawImage(lid, -340, -425);
+  c.drawImage(lid, -340, -425, 660, 504);
   c.restore();
   // Dim the painted centres between pulses so the glow reads against daylight too.
   for (const [i, [x, y]] of lights.entries()) {
@@ -511,22 +523,24 @@ function region({ x, y }: Point): Region {
 function animateIsland(
   canvas: HTMLCanvasElement,
   image: HTMLImageElement,
-  state: { current: { focused: boolean; night: boolean } },
+  state: { current: { focused: boolean; night: boolean; visualScale: number } },
 ) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const c = ctx;
-  const { base, balloons, lid, vineSprites } = rig(image);
+  const { baseMips, balloons, lid, vineSprites } = rig(image);
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let appliedVisualScale = state.current.visualScale;
+  let currentBasePx = SIZE;
   const resize = () => {
-    const width = Math.min(
-      SIZE,
-      Math.ceil(canvas.clientWidth * Math.max(2, window.devicePixelRatio)),
-    );
+    appliedVisualScale = state.current.visualScale;
+    const width = computeIslandCanvasWidth(canvas.clientWidth, SIZE, appliedVisualScale);
     canvas.width = width;
     canvas.height = Math.ceil((width * (SIZE + PAD)) / SIZE);
+    currentBasePx = width;
     c.setTransform(width / SIZE, 0, 0, width / SIZE, 0, (PAD * width) / SIZE);
-    c.imageSmoothingQuality = "medium";
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = "high";
   };
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
@@ -624,7 +638,10 @@ function animateIsland(
 
   function draw(now: number) {
     frame = requestAnimationFrame(draw);
-    const { focused, night } = state.current;
+    const { focused, night, visualScale } = state.current;
+    if (Math.abs(appliedVisualScale - visualScale) > 0.02) {
+      resize();
+    }
     if (now - last < (focused ? 14 : 40)) return;
     const elapsed = (now - last) / 1000;
     const dt = Math.min(elapsed, 0.05);
@@ -657,7 +674,7 @@ function animateIsland(
       fleck(c, x, y, 10 + 6 * sin(t * 3 + i), "#fffada");
     }
     c.globalAlpha = 1;
-    c.drawImage(base, 0, 0);
+    c.drawImage(pickMipCanvas(baseMips, currentBasePx), 0, 0, SIZE, SIZE);
     swayVines(c, vineSprites, t, strength);
     for (let i = 0; i < bunches.length; i++) {
       const g = gusts[i];
@@ -738,13 +755,13 @@ function animateIsland(
   };
 }
 
-export function GiftIsland({ image, name, isFocused, isNight }: Props) {
+export function GiftIsland({ image, name, isFocused, isNight, visualScale = 1 }: Props) {
   const art = useRef<HTMLImageElement>(null);
   const surface = useRef<HTMLCanvasElement>(null);
-  const state = useRef({ focused: isFocused, night: isNight });
+  const state = useRef({ focused: isFocused, night: isNight, visualScale });
   useEffect(() => {
-    state.current = { focused: isFocused, night: isNight };
-  }, [isFocused, isNight]);
+    state.current = { focused: isFocused, night: isNight, visualScale };
+  }, [isFocused, isNight, visualScale]);
   useEffect(() => {
     const img = art.current,
       canvas = surface.current;

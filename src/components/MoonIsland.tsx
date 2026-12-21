@@ -1,4 +1,10 @@
 import { useEffect, useRef } from "react";
+import {
+  buildMipChain,
+  computeIslandCanvasWidth,
+  createHiResCanvas,
+  pickMipCanvas,
+} from "../utils/islandCanvas";
 
 type Point = { x: number; y: number };
 type Context = CanvasRenderingContext2D;
@@ -9,6 +15,7 @@ type Props = {
   name: string;
   isFocused: boolean;
   isNight: boolean;
+  visualScale?: number;
 };
 
 // 对齐 1254 基准坐标系，顶部留 140px、左右留 48px 确保桃花树冠、昼夜地标与飘落花瓣永不裁切
@@ -69,13 +76,127 @@ const VINES = [
   { x: 1092, y: 778, width: 52, height: 132, path: "M1092 778 H1144 V910 H1092 Z" },
 ];
 
-// 4 条水彩小锦鲤的游动参数（在池塘荷叶间优雅巡游）
-const KOI_LIST = [
-  { body: "#ff6b57", accent: "#fff8f2", size: 1.0, freqX: 0.42, freqY: 0.63, phase: 0.0, ampX: 128, ampY: 34, offsetX: -12, offsetY: 2 },
-  { body: "#ffad4d", accent: "#fff3cc", size: 0.88, freqX: 0.36, freqY: 0.54, phase: 2.1, ampX: 112, ampY: 30, offsetX: 28, offsetY: -4 },
-  { body: "#fff7f0", accent: "#f25a6a", size: 0.84, freqX: 0.48, freqY: 0.32, phase: 4.0, ampX: 104, ampY: 28, offsetX: -28, offsetY: 8 },
-  { body: "#ff8ea6", accent: "#fff4e6", size: 0.72, freqX: 0.52, freqY: 0.74, phase: 5.3, ampX: 88, ampY: 24, offsetX: 46, offsetY: 10 },
+// 4 条水彩小锦鲤的初始属性与独立自然游动参数（在池塘荷叶间悠然巡游）
+const KOI_PRESETS = [
+  { body: "#ff6b57", accent: "#fff8f2", size: 1.0, baseSpeed: 31, startX: -72, startY: -10, heading: 0.25 },
+  { body: "#ffad4d", accent: "#fff3cc", size: 0.88, baseSpeed: 27, startX: 64, startY: -14, heading: 2.6 },
+  { body: "#fff7f0", accent: "#f25a6a", size: 0.84, baseSpeed: 29, startX: -48, startY: 22, heading: -0.55 },
+  { body: "#ff8ea6", accent: "#fff4e6", size: 0.72, baseSpeed: 25, startX: 52, startY: 18, heading: 3.4 },
 ];
+
+type KoiAgent = {
+  body: string;
+  accent: string;
+  size: number;
+  baseSpeed: number;
+  x: number;
+  y: number;
+  heading: number;
+  speed: number;
+  tailPhase: number;
+  turnRate: number;
+  wanderTimer: number;
+  fleeBoost: number;
+};
+
+function wrapAngle(a: number) {
+  let r = a;
+  while (r > Math.PI) r -= TAU;
+  while (r < -Math.PI) r += TAU;
+  return r;
+}
+
+function createKoiAgents(): KoiAgent[] {
+  return KOI_PRESETS.map((k, idx) => ({
+    body: k.body,
+    accent: k.accent,
+    size: k.size,
+    baseSpeed: k.baseSpeed,
+    x: POND_CX + k.startX,
+    y: POND_CY + k.startY,
+    heading: k.heading,
+    speed: k.baseSpeed,
+    tailPhase: idx * 1.7,
+    turnRate: (idx % 2 === 0 ? 1 : -1) * 0.28,
+    wanderTimer: 1.6 + idx * 0.75,
+    fleeBoost: 0,
+  }));
+}
+
+function updateKoiAgents(
+  kois: KoiAgent[],
+  dt: number,
+  pondTouch: Point | null,
+  strength: number,
+) {
+  const safeRx = POND_RX * 0.78;
+  const safeRy = POND_RY * 0.72;
+
+  for (let i = 0; i < kois.length; i++) {
+    const koi = kois[i];
+    // 悠然游弋的柔和随机转向
+    koi.wanderTimer -= dt;
+    if (koi.wanderTimer <= 0) {
+      koi.wanderTimer = 2.0 + Math.random() * 2.6;
+      koi.turnRate = (Math.random() - 0.5) * 0.62;
+    }
+
+    // 温和衰减受惊提速，回到舒缓慢游
+    koi.fleeBoost *= Math.exp(-1.55 * dt);
+
+    let desiredTurn = koi.turnRate * dt;
+
+    // 鼠标轻滑靠近某条鱼时，仅该鱼温柔提速并平滑弧线绕开指尖（绝不瞬移或抽搐乱窜）
+    if (pondTouch) {
+      const dx = koi.x - pondTouch.x;
+      const dy = koi.y - pondTouch.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 96 && dist > 1) {
+        const proximity = 1 - dist / 96;
+        const awayAngle = Math.atan2(dy, dx);
+        const diff = wrapAngle(awayAngle - koi.heading);
+        const maxSteer = (1.55 + proximity * 1.45) * dt;
+        desiredTurn = Math.max(-maxSteer, Math.min(maxSteer, diff * (2.6 * dt)));
+        koi.fleeBoost = Math.max(koi.fleeBoost, 0.22 + proximity * 0.42);
+      }
+    }
+
+    // 靠近池塘边缘时，平滑柔顺地弧线拐回池内安全水域
+    const nx = (koi.x - POND_CX) / safeRx;
+    const ny = (koi.y - POND_CY) / safeRy;
+    const radial = Math.hypot(nx, ny);
+    if (radial > 0.78) {
+      const inwardAngle = Math.atan2(POND_CY - koi.y, POND_CX - koi.x);
+      const diff = wrapAngle(inwardAngle - koi.heading);
+      const edgeWeight = Math.min(1, (radial - 0.78) / 0.35);
+      const maxEdgeSteer = (1.7 + edgeWeight * 1.6) * dt;
+      desiredTurn = Math.max(-maxEdgeSteer, Math.min(maxEdgeSteer, diff * (3.1 * dt)));
+    }
+
+    koi.heading = wrapAngle(koi.heading + desiredTurn);
+
+    // 速度平滑过渡：最高仅提升约 1.55 倍，保持池塘观赏锦鲤的优雅从容
+    const targetSpeed = koi.baseSpeed * (1 + Math.min(0.6, koi.fleeBoost * 0.65));
+    koi.speed += (targetSpeed - koi.speed) * Math.min(1, dt * 3.8);
+
+    const step = koi.speed * dt * strength;
+    koi.x += cos(koi.heading) * step;
+    koi.y += sin(koi.heading) * step;
+
+    // 兜底硬约束在池塘椭圆内
+    const cnx = (koi.x - POND_CX) / (POND_RX * 0.88);
+    const cny = (koi.y - POND_CY) / (POND_RY * 0.84);
+    const cr = Math.hypot(cnx, cny);
+    if (cr > 1) {
+      koi.x = POND_CX + (cnx / cr) * POND_RX * 0.88;
+      koi.y = POND_CY + (cny / cr) * POND_RY * 0.84;
+    }
+
+    // 连续递增摆尾相位（随实际游速平缓变化，绝无跳跃）
+    const wagRate = 4.6 + (koi.speed / koi.baseSpeed - 1) * 4.2;
+    koi.tailPhase += wagRate * dt * strength;
+  }
+}
 
 const glowSprites = new Map<string, HTMLCanvasElement>();
 function glow(c: Context, x: number, y: number, r: number, color: string, alpha: number) {
@@ -121,30 +242,31 @@ function fleck(c: Context, x: number, y: number, r: number, color: string, heart
 }
 
 function rig(image: HTMLImageElement) {
-  const makeLayer = (w = SIZE, h = SIZE) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    return canvas.getContext("2d")!;
-  };
+  const artSize = Math.max(SIZE, Math.min(2048, image.naturalWidth || SIZE));
+  const artScale = artSize / SIZE;
 
-  const base = makeLayer();
-  base.drawImage(image, 0, 0, SIZE, SIZE);
+  const base = createHiResCanvas(artSize, artSize);
+  base.drawImage(image, 0, 0, artSize, artSize);
 
   const vineSprites = VINES.map(({ path, x, y, width, height }) => {
     const p2d = new Path2D(path);
-    const part = makeLayer(width, height);
+    const part = createHiResCanvas(width * artScale, height * artScale);
+    part.save();
+    part.scale(artScale, artScale);
     part.translate(-x, -y);
     part.clip(p2d);
-    part.drawImage(base.canvas, 0, 0);
+    part.drawImage(base.canvas, 0, 0, SIZE, SIZE);
+    part.restore();
+
     base.save();
+    base.scale(artScale, artScale);
     base.clip(p2d);
     base.clearRect(0, 0, SIZE, SIZE);
     base.restore();
     return part.canvas;
   });
 
-  return { base: base.canvas, vineSprites };
+  return { baseMips: buildMipChain(base.canvas), vineSprites };
 }
 
 function drawSwayVines(c: Context, sprites: HTMLCanvasElement[], t: number, strength: number) {
@@ -152,7 +274,7 @@ function drawSwayVines(c: Context, sprites: HTMLCanvasElement[], t: number, stre
     const sway = (0.14 * sin(t * 2.35 + i * 1.8) + 0.035 * sin(t * 3.9 + i)) * strength;
     c.save();
     c.transform(1, 0, sway, 1, vine.x, vine.y);
-    c.drawImage(sprites[i], 0, 0);
+    c.drawImage(sprites[i], 0, 0, vine.width, vine.height);
     c.restore();
   }
 }
@@ -301,10 +423,9 @@ type Ripple = { x: number; y: number; r: number; maxR: number; alpha: number };
 function drawPondLife(
   c: Context,
   t: number,
+  kois: KoiAgent[],
   ripples: Ripple[],
-  pondTouch: Point | null,
   nightBlend: number,
-  koiExcited: number,
 ) {
   c.save();
 
@@ -333,31 +454,15 @@ function drawPondLife(
     c.restore();
   }
 
-  // 2) 4 条水彩小锦鲤优雅游弋（5 段柔性摆尾身体 + 半透明鱼鳍 + 水下淡影）
-  const swimSpeed = 1 + koiExcited * 0.9;
-  for (let idx = 0; idx < KOI_LIST.length; idx++) {
-    const k = KOI_LIST[idx];
-    const phase = t * swimSpeed;
-    const fx = POND_CX + k.offsetX + sin(phase * k.freqX + k.phase) * k.ampX;
-    const fy = POND_CY + k.offsetY + sin(phase * k.freqY + k.phase * 1.3) * k.ampY;
-    const vx = cos(phase * k.freqX + k.phase) * k.ampX * k.freqX;
-    const vy = cos(phase * k.freqY + k.phase * 1.3) * k.ampY * k.freqY;
-    let heading = Math.atan2(vy, vx);
-
-    // 鼠标靠近时鱼儿轻灵微微转向
-    if (pondTouch) {
-      const d = Math.hypot(pondTouch.x - fx, pondTouch.y - fy);
-      if (d < 95) {
-        heading += sin(t * 9 + idx) * 0.25 * (1 - d / 95);
-      }
-    }
-
+  // 2) 4 条水彩小锦鲤优雅游弋（独立连续物理状态，柔和摆尾，自然灵动）
+  for (let idx = 0; idx < kois.length; idx++) {
+    const k = kois[idx];
     const s = k.size;
-    const tailWag = sin(t * (7.2 + koiExcited * 4.5) + idx * 1.9);
+    const tailWag = sin(k.tailPhase);
 
     c.save();
-    c.translate(fx, fy);
-    c.rotate(heading);
+    c.translate(k.x, k.y);
+    c.rotate(k.heading);
     c.scale(s, s);
 
     // 水下柔和倒影
@@ -911,28 +1016,32 @@ function animateMoonIsland(
   image: HTMLImageElement,
   sunImg: HTMLImageElement,
   moonImg: HTMLImageElement,
-  state: { current: { focused: boolean; night: boolean } },
+  state: { current: { focused: boolean; night: boolean; visualScale: number } },
 ) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const c = ctx;
-  const { base, vineSprites } = rig(image);
+  const { baseMips, vineSprites } = rig(image);
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
+  let appliedVisualScale = state.current.visualScale;
+  let currentBasePx = SIZE;
   const resize = () => {
-    const width = Math.min(
-      TOTAL_W,
-      Math.ceil(canvas.clientWidth * Math.max(2, window.devicePixelRatio)),
-    );
+    appliedVisualScale = state.current.visualScale;
+    const width = computeIslandCanvasWidth(canvas.clientWidth, TOTAL_W, appliedVisualScale);
     const scale = width / TOTAL_W;
     canvas.width = width;
     canvas.height = Math.ceil(TOTAL_H * scale);
+    currentBasePx = SIZE * scale;
     c.setTransform(scale, 0, 0, scale, PAD_X * scale, PAD_TOP * scale);
-    c.imageSmoothingQuality = "medium";
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = "high";
   };
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   resize();
+
+  const kois = createKoiAgents();
 
   // 初始化 22 片桃花树冠飘落花瓣
   const petalColors = ["#ffb5cd", "#ffd4e3", "#ff96b8", "#fff0f6"];
@@ -958,7 +1067,6 @@ function animateMoonIsland(
   let nightBlend = state.current.night ? 1 : 0;
   let swingPhase = 0.6;
   let swingBoost = 0;
-  let koiExcited = 0;
   let autoRippleTimer = 0.4;
 
   let clock = performance.now() / 1000;
@@ -1025,12 +1133,25 @@ function animateMoonIsland(
       swingBoost = Math.min(1.0, swingBoost + (pressed ? 0.78 : 0.25));
       emit({ x: SWING_PIVOT_X, y: 600 }, "petal", pressed ? 5 : 2);
       if (pressed) emit({ x: SWING_PIVOT_X + 20, y: 565 }, "heart", 3);
-    } else if (area === "pond" && (pressed || clock - lastRipple > 0.14)) {
+    } else if (area === "pond" && (pressed || clock - lastRipple > 0.16)) {
       if (pressed) event.stopPropagation();
       lastRipple = clock;
-      koiExcited = Math.min(1.2, koiExcited + (pressed ? 0.95 : 0.35));
-      addRipple(p.x, p.y, pressed ? 68 : 44, pressed ? 0.92 : 0.65);
-      if (pressed) emit(p, "drop", 5);
+      addRipple(p.x, p.y, pressed ? 64 : 42, pressed ? 0.88 : 0.6);
+      if (pressed) {
+        // 轻点水面：仅离点击处较近的锦鲤温柔摆尾滑开一小段，绝不惊慌乱窜
+        for (const koi of kois) {
+          const dx = koi.x - p.x;
+          const dy = koi.y - p.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 130 && dist > 1) {
+            const away = Math.atan2(dy, dx);
+            const diff = wrapAngle(away - koi.heading);
+            koi.heading = wrapAngle(koi.heading + diff * 0.42);
+            koi.fleeBoost = Math.max(koi.fleeBoost, 0.52 * (1 - dist / 130) + 0.2);
+          }
+        }
+        emit(p, "drop", 5);
+      }
     } else if (area === "tree" && (pressed || clock - lastTreeShake > 0.18)) {
       if (pressed) event.stopPropagation();
       lastTreeShake = clock;
@@ -1059,7 +1180,10 @@ function animateMoonIsland(
 
   function draw(now: number) {
     frame = requestAnimationFrame(draw);
-    const { focused, night } = state.current;
+    const { focused, night, visualScale } = state.current;
+    if (Math.abs(appliedVisualScale - visualScale) > 0.02) {
+      resize();
+    }
     if (now - last < (focused ? 14 : 40)) return;
     const elapsed = (now - last) / 1000;
     const dt = Math.min(elapsed, 0.05);
@@ -1086,11 +1210,12 @@ function animateMoonIsland(
     canvas.style.translate =
       drift.toFixed(2) + "% " + (-5.4 * lift * strength).toFixed(2) + "%";
 
-    // 更新秋千摆动物理与池塘波纹
+    // 更新秋千摆动物理、4 条锦鲤自然游动物理与池塘波纹
     const swingFreq = 2.05;
     swingPhase += swingFreq * dt;
     swingBoost *= Math.exp(-1.1 * dt);
-    koiExcited *= Math.exp(-1.4 * dt);
+
+    updateKoiAgents(kois, dt, hovered === "pond" ? pointer : null, strength);
 
     const swingAmp = (0.24 + swingBoost * 0.22) * strength;
     const swingAngle = sin(swingPhase) * swingAmp;
@@ -1105,7 +1230,7 @@ function animateMoonIsland(
     }
     for (let i = ripples.length - 1; i >= 0; i--) {
       const rp = ripples[i];
-      rp.r += (34 + koiExcited * 14) * dt;
+      rp.r += 34 * dt;
       if (rp.r >= rp.maxR) ripples.splice(i, 1);
     }
 
@@ -1125,22 +1250,15 @@ function animateMoonIsland(
     // 3) 岩底 3 颗独立缓浮小浮石
     drawFloatingStones(c, t, strength, nightBlend > 0.5);
 
-    // 4) 桃花池塘浮空岛底图 + 垂摆绿藤
-    c.drawImage(base, 0, 0);
+    // 4) 桃花池塘浮空岛底图（Mipmap 锐利层） + 垂摆绿藤
+    c.drawImage(pickMipCanvas(baseMips, currentBasePx), 0, 0, SIZE, SIZE);
     drawSwayVines(c, vineSprites, t, strength);
 
     // 5) 左侧青石花坛上的昼夜变形地标（白天暖阳桃花花环 <-> 星夜鎏金大弯月）
     drawDayNightMonument(c, sunImg, moonImg, nightBlend, t, strength);
 
-    // 6) 翡翠碧水荷花池：游动小锦鲤 + 扩散水波纹 + 月光倒影
-    drawPondLife(
-      c,
-      t,
-      ripples,
-      hovered === "pond" ? pointer : null,
-      nightBlend,
-      koiExcited,
-    );
+    // 6) 翡翠碧水荷花池：自然巡游小锦鲤 + 扩散水波纹 + 月光倒影
+    drawPondLife(c, t, kois, ripples, nightBlend);
 
     // 7) 池塘边 2 盏暖光小木灯笼 + 4 朵睡莲呼吸微光
     for (const [i, [lx, ly]] of LANTERNS.entries()) {
@@ -1280,14 +1398,15 @@ export function MoonIsland({
   name,
   isFocused,
   isNight,
+  visualScale = 1,
 }: Props) {
   const art = useRef<HTMLImageElement>(null);
   const surface = useRef<HTMLCanvasElement>(null);
-  const state = useRef({ focused: isFocused, night: isNight });
+  const state = useRef({ focused: isFocused, night: isNight, visualScale });
 
   useEffect(() => {
-    state.current = { focused: isFocused, night: isNight };
-  }, [isFocused, isNight]);
+    state.current = { focused: isFocused, night: isNight, visualScale };
+  }, [isFocused, isNight, visualScale]);
 
   useEffect(() => {
     const img = art.current;

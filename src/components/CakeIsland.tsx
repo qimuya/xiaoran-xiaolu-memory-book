@@ -1,4 +1,10 @@
 import { useEffect, useRef } from "react";
+import {
+  buildMipChain,
+  computeIslandCanvasWidth,
+  createHiResCanvas,
+  pickMipCanvas,
+} from "../utils/islandCanvas";
 
 type Point = { x: number; y: number };
 type Context = CanvasRenderingContext2D;
@@ -8,6 +14,7 @@ type Props = {
   name: string;
   isFocused: boolean;
   isNight: boolean;
+  visualScale?: number;
 };
 
 // 对齐 1254 基准坐标系，顶部留 140px、左右留 64px 安全余量确保悬空茶壶与热气永不裁切
@@ -124,37 +131,40 @@ function fleck(c: Context, x: number, y: number, r: number, color: string, heart
 }
 
 function rig(image: HTMLImageElement) {
-  const makeLayer = (w = SIZE, h = SIZE) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    return canvas.getContext("2d")!;
-  };
+  const artSize = Math.max(SIZE, Math.min(2048, image.naturalWidth || SIZE));
+  const artScale = artSize / SIZE;
 
-  const base = makeLayer();
-  base.drawImage(image, 0, 0, SIZE, SIZE);
+  const base = createHiResCanvas(artSize, artSize);
+  base.drawImage(image, 0, 0, artSize, artSize);
 
   // 拷贝前景圆桌与青花瓷瘦肉丸碗（覆盖在右椅小冉身前，形成立体围坐）
-  const tableFront = makeLayer();
+  const tableFront = createHiResCanvas(artSize, artSize);
   tableFront.save();
+  tableFront.scale(artScale, artScale);
   tableFront.clip(new Path2D(TABLE_FRONT_PATH));
-  tableFront.drawImage(base.canvas, 0, 0);
+  tableFront.drawImage(base.canvas, 0, 0, SIZE, SIZE);
   tableFront.restore();
 
   // 拷贝左椅木质靠背外框（用于贴合左椅小芦的坐姿层次）
-  const leftChairBack = makeLayer();
+  const leftChairBack = createHiResCanvas(artSize, artSize);
   leftChairBack.save();
+  leftChairBack.scale(artScale, artScale);
   leftChairBack.clip(new Path2D(LEFT_CHAIR_BACK_PATH));
-  leftChairBack.drawImage(base.canvas, 0, 0);
+  leftChairBack.drawImage(base.canvas, 0, 0, SIZE, SIZE);
   leftChairBack.restore();
 
   const vineSprites = VINES.map(({ path, x, y, width, height }) => {
     const p2d = new Path2D(path);
-    const part = makeLayer(width, height);
+    const part = createHiResCanvas(width * artScale, height * artScale);
+    part.save();
+    part.scale(artScale, artScale);
     part.translate(-x, -y);
     part.clip(p2d);
-    part.drawImage(base.canvas, 0, 0);
+    part.drawImage(base.canvas, 0, 0, SIZE, SIZE);
+    part.restore();
+
     base.save();
+    base.scale(artScale, artScale);
     base.clip(p2d);
     base.clearRect(0, 0, SIZE, SIZE);
     base.restore();
@@ -162,9 +172,9 @@ function rig(image: HTMLImageElement) {
   });
 
   return {
-    base: base.canvas,
-    tableFront: tableFront.canvas,
-    leftChairBack: leftChairBack.canvas,
+    baseMips: buildMipChain(base.canvas),
+    tableFrontMips: buildMipChain(tableFront.canvas),
+    leftChairBackMips: buildMipChain(leftChairBack.canvas),
     vineSprites,
   };
 }
@@ -174,7 +184,7 @@ function drawSwayVines(c: Context, sprites: HTMLCanvasElement[], t: number, stre
     const sway = (0.11 * sin(t * 2.1 + i * 1.9) + 0.03 * sin(t * 3.6 + i)) * strength;
     c.save();
     c.transform(1, 0, sway, 1, vine.x, vine.y);
-    c.drawImage(sprites[i], 0, 0);
+    c.drawImage(sprites[i], 0, 0, vine.width, vine.height);
     c.restore();
   }
 }
@@ -531,7 +541,7 @@ function drawDiningCoupleScene(
   c.restore(); // 结束小冉
 
   // ==================== 2. 前景圆木餐桌 + 青花瓷大碗瘦肉丸汤（盖在小冉身前！） ====================
-  c.drawImage(tableFront, 0, 0);
+  c.drawImage(tableFront, 0, 0, SIZE, SIZE);
 
   // 碗中热腾腾的瘦肉丸汤持续冒出袅袅暖白热气！
   const steamCount = eatJoy > 0.1 ? 7 : 5;
@@ -677,7 +687,7 @@ function drawDiningCoupleScene(
   // 左椅最前景靠背轻衬，增强坐进椅子里的立体包裹感
   c.save();
   c.globalAlpha = 0.92;
-  c.drawImage(leftChairBack, 0, 0);
+  c.drawImage(leftChairBack, 0, 0, SIZE, SIZE);
   c.restore();
 
   // 互动点击餐桌时，小冉头顶短暂浮现可爱小气泡「瘦肉丸好香！」
@@ -726,24 +736,26 @@ function animateCakeIsland(
   canvas: HTMLCanvasElement,
   image: HTMLImageElement,
   teapotImg: HTMLImageElement,
-  state: { current: { focused: boolean; night: boolean } },
+  state: { current: { focused: boolean; night: boolean; visualScale: number } },
 ) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const c = ctx;
-  const { base, tableFront, leftChairBack, vineSprites } = rig(image);
+  const { baseMips, tableFrontMips, leftChairBackMips, vineSprites } = rig(image);
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
+  let appliedVisualScale = state.current.visualScale;
+  let currentBasePx = SIZE;
   const resize = () => {
-    const width = Math.min(
-      TOTAL_W,
-      Math.ceil(canvas.clientWidth * Math.max(2, window.devicePixelRatio)),
-    );
+    appliedVisualScale = state.current.visualScale;
+    const width = computeIslandCanvasWidth(canvas.clientWidth, TOTAL_W, appliedVisualScale);
     const scale = width / TOTAL_W;
     canvas.width = width;
     canvas.height = Math.ceil(TOTAL_H * scale);
+    currentBasePx = SIZE * scale;
     c.setTransform(scale, 0, 0, scale, PAD_X * scale, PAD_TOP * scale);
-    c.imageSmoothingQuality = "medium";
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = "high";
   };
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
@@ -841,7 +853,10 @@ function animateCakeIsland(
 
   function draw(now: number) {
     frame = requestAnimationFrame(draw);
-    const { focused, night } = state.current;
+    const { focused, night, visualScale } = state.current;
+    if (Math.abs(appliedVisualScale - visualScale) > 0.02) {
+      resize();
+    }
     if (now - last < (focused ? 14 : 40)) return;
     const elapsed = (now - last) / 1000;
     const dt = Math.min(elapsed, 0.05);
@@ -884,8 +899,8 @@ function animateCakeIsland(
     // 2) 岩底 3 颗独立缓浮的小浮石
     drawFloatingStones(c, t, strength, night);
 
-    // 3) 扩建版美食茶花园浮空岛底图 + 垂摆绿藤
-    c.drawImage(base, 0, 0);
+    // 3) 扩建版美食茶花园浮空岛底图（Mipmap 锐利层） + 垂摆绿藤
+    c.drawImage(pickMipCanvas(baseMips, currentBasePx), 0, 0, SIZE, SIZE);
     drawSwayVines(c, vineSprites, t, strength);
 
     // 4) 三层草莓大蛋糕上的 17 颗暖黄串灯珠柔和呼吸闪烁
@@ -925,7 +940,14 @@ function animateCakeIsland(
     potPos = drawMagicTeapotAndStream(c, teapotImg, t, pourBoost, strength, night);
 
     // 7) 右前方二人露天小餐桌：小芦与小冉面对面坐着吃热腾腾的青花瓷瘦肉丸！
-    drawDiningCoupleScene(c, tableFront, leftChairBack, t, eatJoy, night);
+    drawDiningCoupleScene(
+      c,
+      pickMipCanvas(tableFrontMips, currentBasePx),
+      pickMipCanvas(leftChairBackMips, currentBasePx),
+      t,
+      eatJoy,
+      night,
+    );
 
     // 8) 克制清爽的交互微粒（左右边界提前停驻淡出，绝不裁切）
     for (let i = particles.length - 1; i >= 0; i--) {
@@ -981,14 +1003,15 @@ export function CakeIsland({
   name,
   isFocused,
   isNight,
+  visualScale = 1,
 }: Props) {
   const art = useRef<HTMLImageElement>(null);
   const surface = useRef<HTMLCanvasElement>(null);
-  const state = useRef({ focused: isFocused, night: isNight });
+  const state = useRef({ focused: isFocused, night: isNight, visualScale });
 
   useEffect(() => {
-    state.current = { focused: isFocused, night: isNight };
-  }, [isFocused, isNight]);
+    state.current = { focused: isFocused, night: isNight, visualScale };
+  }, [isFocused, isNight, visualScale]);
 
   useEffect(() => {
     const img = art.current;
