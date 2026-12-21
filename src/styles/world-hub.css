@@ -60,6 +60,15 @@
   pointer-events: none;
 }
 
+.hub-cursor-fx-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 44;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 /* 顶部极简四角 HUD */
 .hub-hud-top {
   position: absolute;

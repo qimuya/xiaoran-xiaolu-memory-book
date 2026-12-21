@@ -189,58 +189,228 @@ function drawSwayVines(c: Context, sprites: HTMLCanvasElement[], t: number, stre
   }
 }
 
+/**
+ * 甜品美食岛专属奇幻浮空物：
+ * 3 颗独立旋转缓浮的马卡龙甜点（草莓粉、薄荷青、柠檬黄，带奶油夹心，取代普通棕色土石！）
+ */
 function drawFloatingStones(c: Context, t: number, strength: number, night: boolean) {
   const ink = "#6a4738";
+  const macarons = [
+    { shell: "#ff9bb8", cream: "#fff6ec", highlight: "#ffd4e2" },
+    { shell: "#9ee5d0", cream: "#fffdf2", highlight: "#d8faef" },
+    { shell: "#ffe086", cream: "#fff9e8", highlight: "#fff5cc" },
+  ];
   c.save();
   for (const [i, st] of FLOATING_STONES.entries()) {
     const dy = sin(t * st.speed + st.phase) * 15 * strength;
-    const dx = cos(t * (st.speed * 0.6) + st.phase) * 4.5 * strength;
-    const rot = sin(t * 1.45 + st.phase) * 0.08 * strength;
-    const { rx, ry } = st;
+    const dx = cos(t * (st.speed * 0.6) + st.phase) * 5 * strength;
+    const rot = sin(t * 1.45 + st.phase) * 0.16 * strength;
+    const rx = st.rx * 1.15;
+    const ry = st.ry * 0.72;
+    const m = macarons[i % macarons.length];
 
     c.save();
     c.translate(st.x + dx, st.y + dy);
     c.rotate(rot);
 
-    if (night) glow(c, 0, 4, rx * 1.9, "#ffc8e4", 0.22);
+    if (night) glow(c, 0, 2, rx * 2.1, m.shell, 0.34);
 
-    const grad = c.createLinearGradient(-rx, -ry, rx, ry);
-    grad.addColorStop(0, night ? "#bda096" : "#d9b08e");
-    grad.addColorStop(0.55, night ? "#8d6a64" : "#a97d63");
-    grad.addColorStop(1, night ? "#62464b" : "#7c5848");
-    c.fillStyle = grad;
+    // 底部圆饼壳
+    c.fillStyle = m.shell;
     c.strokeStyle = ink;
-    c.lineWidth = 2.6;
-    c.lineJoin = "round";
-
+    c.lineWidth = 2.2;
     c.beginPath();
-    c.moveTo(-rx * 0.85, -ry * 0.25);
-    c.lineTo(-rx * 0.2, -ry * 0.92);
-    c.lineTo(rx * 0.72, -ry * 0.52);
-    c.lineTo(rx * 0.96, ry * 0.15);
-    c.lineTo(rx * 0.28, ry * 0.92);
-    c.lineTo(-rx * 0.62, ry * 0.62);
+    c.ellipse(0, ry * 0.52, rx, ry * 0.66, 0, 0, TAU);
+    c.fill();
+    c.stroke();
+
+    // 中间蓬松白奶油夹心
+    c.fillStyle = m.cream;
+    c.beginPath();
+    c.roundRect(-rx * 0.96, -ry * 0.18, rx * 1.92, ry * 0.68, ry * 0.34);
+    c.fill();
+    c.stroke();
+
+    // 顶部圆润马卡龙盖
+    c.fillStyle = m.shell;
+    c.beginPath();
+    c.ellipse(0, -ry * 0.42, rx, ry * 0.72, 0, 0, TAU);
+    c.fill();
+    c.stroke();
+
+    // 甜点糖壳柔光
+    c.fillStyle = m.highlight;
+    c.beginPath();
+    c.ellipse(-rx * 0.28, -ry * 0.62, rx * 0.34, ry * 0.22, -0.15, 0, TAU);
+    c.fill();
+    c.restore();
+  }
+  c.restore();
+}
+
+/**
+ * 甜品岛岩底上沿垂挂的粉色草莓流心奶油糖霜裙边 + 餐桌旁眼巴巴馋瘦肉丸的胖橘猫！
+ */
+function drawFrostingEdgeAndCat(
+  c: Context,
+  t: number,
+  eatJoy: number,
+  strength: number,
+  night: boolean,
+) {
+  const ink = "#6a4738";
+  c.save();
+
+  // 1) 岩壁前沿点缀柔和滴落感草莓奶油糖霜流心（与三层大蛋糕上下呼应！）
+  const drips: Array<[number, number, number, number]> = [
+    [258, 864, 34, 46],
+    [352, 898, 42, 62],
+    [458, 922, 46, 54],
+    [572, 938, 48, 72],
+    [688, 932, 44, 58],
+    [796, 912, 42, 66],
+    [906, 878, 38, 50],
+  ];
+  c.fillStyle = night ? "#e694b4" : "#ffb5cf";
+  c.strokeStyle = "rgba(128, 70, 88, 0.58)";
+  c.lineWidth = 2.2;
+  for (const [idx, [dx, dy, w, h]] of drips.entries()) {
+    const stretch = sin(t * 1.6 + idx * 1.1) * 2.5 * strength;
+    c.beginPath();
+    c.moveTo(dx - w * 0.5, dy);
+    c.quadraticCurveTo(dx - w * 0.35, dy + h * 0.55, dx - w * 0.16, dy + h + stretch);
+    c.arc(dx, dy + h + stretch, w * 0.16, Math.PI, 0, true);
+    c.quadraticCurveTo(dx + w * 0.35, dy + h * 0.55, dx + w * 0.5, dy);
     c.closePath();
     c.fill();
     c.stroke();
 
-    c.fillStyle = "rgba(255, 240, 214, 0.32)";
+    // 糖霜反光小水滴高光
+    c.fillStyle = "rgba(255, 252, 255, 0.65)";
     c.beginPath();
-    c.moveTo(-rx * 0.72, -ry * 0.2);
-    c.lineTo(-rx * 0.18, -ry * 0.78);
-    c.lineTo(rx * 0.45, -ry * 0.35);
-    c.lineTo(-rx * 0.05, ry * 0.08);
-    c.closePath();
+    c.ellipse(dx - w * 0.08, dy + h * 0.65, 3.2, 6.5, 0.15, 0, TAU);
     c.fill();
+    c.fillStyle = night ? "#e694b4" : "#ffb5cf";
+  }
 
-    if (i !== 2) {
-      c.fillStyle = night ? "#859f64" : "#a5c767";
-      c.beginPath();
-      c.ellipse(-rx * 0.08, -ry * 0.62, rx * 0.42, ry * 0.2, -0.15, 0, TAU);
-      c.fill();
-    }
+  // 2) 瘦肉丸餐桌旁摇尾巴眼巴巴瞅着大碗的圆滚滚胖橘猫（坐标约 x=642, y=826）
+  const catX = 642;
+  const catY = 826;
+  const tailWag = sin(t * (3.6 + eatJoy * 5.2)) * 0.45;
+  const headBob = sin(t * 2.6) * 2.2 + eatJoy * 5 * sin(t * 12);
+
+  c.save();
+  c.translate(catX, catY);
+
+  // 草地淡影
+  c.fillStyle = "rgba(56, 74, 42, 0.24)";
+  c.beginPath();
+  c.ellipse(0, 8, 22, 6.5, 0, 0, TAU);
+  c.fill();
+
+  // 翘起摇摆的橘猫大尾巴
+  c.save();
+  c.translate(-15, -4);
+  c.rotate(-0.65 + tailWag);
+  c.strokeStyle = "#f29d4b";
+  c.lineWidth = 8.5;
+  c.lineCap = "round";
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.quadraticCurveTo(-12, -16, -4, -28);
+  c.stroke();
+  c.strokeStyle = ink;
+  c.lineWidth = 1.8;
+  c.stroke();
+  c.restore();
+
+  // 胖橘猫团子身子（奶白肚皮）
+  c.fillStyle = "#f7ad5c";
+  c.strokeStyle = ink;
+  c.lineWidth = 2.1;
+  c.beginPath();
+  c.ellipse(0, -10, 18, 16, 0, 0, TAU);
+  c.fill();
+  c.stroke();
+  c.fillStyle = "#fff5e6";
+  c.beginPath();
+  c.ellipse(4, -6, 10, 11, 0, 0, TAU);
+  c.fill();
+
+  // 圆圆橘猫脑袋（仰头望向右边瘦肉丸！）
+  c.save();
+  c.translate(7, -28 + headBob * 0.4);
+  c.rotate(-0.12 - eatJoy * 0.14);
+  // 双尖耳
+  c.fillStyle = "#f7ad5c";
+  c.beginPath();
+  c.moveTo(-10, -8);
+  c.lineTo(-13, -21);
+  c.lineTo(-2, -12);
+  c.moveTo(2, -12);
+  c.lineTo(11, -21);
+  c.lineTo(12, -8);
+  c.fill();
+  c.stroke();
+
+  // 脸蛋
+  c.beginPath();
+  c.arc(0, 0, 13.5, 0, TAU);
+  c.fill();
+  c.stroke();
+
+  // 额头三道虎斑小纹
+  c.strokeStyle = "#c97428";
+  c.lineWidth = 1.7;
+  c.beginPath();
+  c.moveTo(-3, -12);
+  c.lineTo(-2, -7);
+  c.moveTo(1, -12.5);
+  c.lineTo(1, -7);
+  c.moveTo(5, -11.5);
+  c.lineTo(4, -7);
+  c.stroke();
+
+  // 亮晶晶大眼 + 粉鼻 + 馋嘴小微笑
+  c.fillStyle = "#3f261d";
+  c.beginPath();
+  c.arc(3.5, -1, 2.3, 0, TAU);
+  c.arc(10.5, -1.5, 2.1, 0, TAU);
+  c.fill();
+  c.fillStyle = "#ffffff";
+  c.beginPath();
+  c.arc(4.2, -1.8, 0.9, 0, TAU);
+  c.arc(11.1, -2.2, 0.8, 0, TAU);
+  c.fill();
+
+  c.fillStyle = "#ff8fa8";
+  c.beginPath();
+  c.arc(7.6, 2.4, 1.8, 0, TAU);
+  c.fill();
+  c.restore();
+
+  // 点击餐桌吃瘦肉丸时，小橘猫开心冒出「喵~♡」小气泡
+  if (eatJoy > 0.12) {
+    const a = clamp(eatJoy * 1.4);
+    c.save();
+    c.globalAlpha = a;
+    c.translate(10, -64 - (1 - a) * 10);
+    c.fillStyle = "rgba(255, 253, 246, 0.94)";
+    c.strokeStyle = "#f2a052";
+    c.lineWidth = 2.2;
+    c.beginPath();
+    c.roundRect(-36, -15, 72, 28, 14);
+    c.fill();
+    c.stroke();
+    c.fillStyle = "#c96820";
+    c.font = 'bold 17px "PingFang SC", "Microsoft YaHei", sans-serif';
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText("喵~ ♡", 0, 1);
     c.restore();
   }
+
+  c.restore();
   c.restore();
 }
 
@@ -899,8 +1069,9 @@ function animateCakeIsland(
     // 2) 岩底 3 颗独立缓浮的小浮石
     drawFloatingStones(c, t, strength, night);
 
-    // 3) 扩建版美食茶花园浮空岛底图（Mipmap 锐利层） + 垂摆绿藤
+    // 3) 扩建版美食茶花园浮空岛底图（Mipmap 锐利层） + 草莓糖霜流心裙边 + 馋猫 + 垂摆绿藤
     c.drawImage(pickMipCanvas(baseMips, currentBasePx), 0, 0, SIZE, SIZE);
+    drawFrostingEdgeAndCat(c, t, eatJoy, strength, night);
     drawSwayVines(c, vineSprites, t, strength);
 
     // 4) 三层草莓大蛋糕上的 17 颗暖黄串灯珠柔和呼吸闪烁

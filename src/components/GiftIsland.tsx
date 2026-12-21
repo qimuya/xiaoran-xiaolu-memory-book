@@ -520,6 +520,119 @@ function region({ x, y }: Point): Region {
   return "sky";
 }
 
+function drawGiftBaseAndRainbows(c: Context, t: number, strength: number, night: boolean) {
+  c.save();
+  // 1) 岩底垂下随风轻曳的 4 条粉金丝绸飘带流苏
+  const ribbons: Array<[number, number, number, string]> = [
+    [438, 976, 98, "#ff9cbc"],
+    [568, 1044, 118, "#ffd479"],
+    [712, 1036, 112, "#ff9cbc"],
+    [836, 968, 92, "#ffd479"],
+  ];
+  c.lineCap = "round";
+  for (const [idx, [rx, ry, len, col]] of ribbons.entries()) {
+    const wave1 = sin(t * 2.4 + idx * 1.6) * 20 * strength;
+    const wave2 = cos(t * 3.1 + idx * 1.2) * 12 * strength;
+    c.strokeStyle = col;
+    c.lineWidth = 7;
+    c.globalAlpha = 0.88;
+    c.beginPath();
+    c.moveTo(rx, ry);
+    c.bezierCurveTo(rx + wave1 * 0.5, ry + len * 0.38, rx - wave2 * 0.6, ry + len * 0.72, rx + wave1, ry + len);
+    c.stroke();
+
+    // 丝带金边高光
+    c.strokeStyle = "rgba(255, 250, 232, 0.72)";
+    c.lineWidth = 2;
+    c.stroke();
+  }
+  c.globalAlpha = 1;
+
+  // 2) 3 颗独立漂浮的粉金迷你小礼盒与爱心晶石（礼物岛专属浮饰）
+  const charms = [
+    { x: 218, y: 988, size: 28, phase: 0.4, speed: 1.9, kind: "box" as const, col: "#ff9ab8" },
+    { x: 635, y: 1128, size: 22, phase: 2.1, speed: 2.2, kind: "heart" as const, col: "#ff7ba5" },
+    { x: 1052, y: 954, size: 26, phase: 3.7, speed: 1.75, kind: "box" as const, col: "#ffd685" },
+  ];
+  for (const ch of charms) {
+    const dy = sin(t * ch.speed + ch.phase) * 14 * strength;
+    const dx = cos(t * ch.speed * 0.6 + ch.phase) * 5 * strength;
+    const rot = sin(t * 1.4 + ch.phase) * 0.14 * strength;
+    c.save();
+    c.translate(ch.x + dx, ch.y + dy);
+    c.rotate(rot);
+    if (night) glow(c, 0, 0, ch.size * 1.8, "#ffe2a8", 0.34);
+
+    if (ch.kind === "box") {
+      const s = ch.size;
+      c.fillStyle = ch.col;
+      c.strokeStyle = "#7a4950";
+      c.lineWidth = 2.2;
+      c.beginPath();
+      c.roundRect(-s / 2, -s / 2, s, s, 5);
+      c.fill();
+      c.stroke();
+      // 十字丝带与顶部小蝴蝶结
+      c.fillStyle = "#fff6dc";
+      c.fillRect(-3.5, -s / 2, 7, s);
+      c.fillRect(-s / 2, -3.5, s, 7);
+      c.fillStyle = "#ff6f9b";
+      c.beginPath();
+      c.ellipse(-6, -s / 2 - 3, 6.5, 4, -0.35, 0, tau);
+      c.ellipse(6, -s / 2 - 3, 6.5, 4, 0.35, 0, tau);
+      c.fill();
+    } else {
+      glow(c, 0, 0, 34, "#ffb8d2", night ? 0.52 : 0.3);
+      fleck(c, 0, 0, ch.size * 0.72, ch.col, true);
+    }
+    c.restore();
+  }
+  c.restore();
+}
+
+function drawWaterfallRainbowsAndButterflies(c: Context, t: number, night: boolean) {
+  c.save();
+  // 双瀑布水雾底部半透明小彩虹弧（白天更明亮，夜晚透出柔和月虹）
+  const rainbowAlpha = night ? 0.22 : 0.44;
+  const bands = ["#ff9bb4", "#ffd28a", "#fff49c", "#9fe8b8", "#9cd8ff", "#d2b4ff"];
+  for (const [rx, ry, rBase] of [
+    [314, 1098, 56],
+    [982, 1084, 54],
+  ]) {
+    c.save();
+    c.globalAlpha = rainbowAlpha * (0.85 + 0.15 * sin(t * 2.2 + rx));
+    for (let i = 0; i < bands.length; i++) {
+      c.strokeStyle = bands[i];
+      c.lineWidth = 3.2;
+      c.beginPath();
+      c.arc(rx, ry, rBase - i * 3.1, Math.PI * 1.12, Math.PI * 1.88);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  // 门前花径旁翩翩翻飞的 2 只暖金小蝴蝶
+  for (let b = 0; b < 2; b++) {
+    const bx = 485 + b * 240 + sin(t * (1.45 + b * 0.3) + b * 2.4) * 58;
+    const by = 640 + b * 36 + cos(t * (1.9 + b * 0.25) + b) * 32;
+    const flap = 0.32 + 0.68 * Math.abs(sin(t * 14.5 + b * 2.1));
+    c.save();
+    c.translate(bx, by);
+    c.rotate(sin(t * 2.2 + b) * 0.28);
+    if (night) glow(c, 0, 0, 20, "#ffe49e", 0.55);
+    c.fillStyle = b === 0 ? "#ffe59c" : "#ffc6de";
+    c.globalAlpha = 0.92;
+    c.beginPath();
+    c.ellipse(-6 * flap, -3, 8 * flap, 5, -0.35, 0, tau);
+    c.ellipse(6 * flap, -3, 8 * flap, 5, 0.35, 0, tau);
+    c.ellipse(-4.5 * flap, 3, 5 * flap, 3.2, 0.3, 0, tau);
+    c.ellipse(4.5 * flap, 3, 5 * flap, 3.2, -0.3, 0, tau);
+    c.fill();
+    c.restore();
+  }
+  c.restore();
+}
+
 function animateIsland(
   canvas: HTMLCanvasElement,
   image: HTMLImageElement,
@@ -675,6 +788,7 @@ function animateIsland(
     }
     c.globalAlpha = 1;
     c.drawImage(pickMipCanvas(baseMips, currentBasePx), 0, 0, SIZE, SIZE);
+    drawGiftBaseAndRainbows(c, t, strength, night);
     swayVines(c, vineSprites, t, strength);
     for (let i = 0; i < bunches.length; i++) {
       const g = gusts[i];
@@ -686,6 +800,7 @@ function animateIsland(
     const waterTime = t * 0.77;
     waterfall(c, 0, waterTime, splash);
     waterfall(c, 1, waterTime, splash);
+    drawWaterfallRainbowsAndButterflies(c, t, night);
     splash *= Math.exp(-3 * dt);
     for (let i = 0; i < bends.length; i++) bends[i] *= Math.exp(-4 * dt);
     garden(c, t, hovered === "flowers" ? pointer : null, bends);

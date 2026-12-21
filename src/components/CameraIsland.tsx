@@ -147,55 +147,150 @@ function drawSwayVines(c: Context, sprites: HTMLCanvasElement[], t: number, stre
   }
 }
 
+/**
+ * 时光影册岛专属奇幻底座：
+ * - 岩底正下方悬垂一座金色时光流沙沙漏（玻璃腔体金沙实时滴落！）
+ * - 3 处漂浮的发光小折纸鹤与泛黄情书页（取代普通棕色浮石！）
+ */
 function drawFloatingStones(c: Context, t: number, strength: number, night: boolean) {
   const ink = "#6a4738";
   c.save();
+
+  // 1) 岩底正下方悬垂的金色时光流沙沙漏（随风极轻微摆动）
+  const hgSway = sin(t * 1.65) * 0.065 * strength;
+  c.save();
+  c.translate(626, 1022);
+  c.rotate(hgSway);
+
+  // 悬链
+  c.strokeStyle = "#d9a955";
+  c.lineWidth = 2.6;
+  c.beginPath();
+  c.moveTo(0, -10);
+  c.lineTo(0, 14);
+  c.stroke();
+
+  c.translate(0, 56);
+  glow(c, 0, 0, night ? 74 : 46, "#ffe09a", night ? 0.44 : 0.2);
+
+  // 玻璃双腔
+  c.fillStyle = "rgba(255, 250, 236, 0.34)";
+  c.strokeStyle = "#cfa052";
+  c.lineWidth = 2.2;
+  c.beginPath();
+  c.moveTo(-22, -32);
+  c.quadraticCurveTo(-22, -6, -3, 0);
+  c.quadraticCurveTo(-22, 6, -22, 32);
+  c.lineTo(22, 32);
+  c.quadraticCurveTo(22, 6, 3, 0);
+  c.quadraticCurveTo(22, -6, 22, -32);
+  c.closePath();
+  c.fill();
+  c.stroke();
+
+  // 实时流动的金色时光沙粒
+  const sandP = (t * 0.14) % 1;
+  const topH = (1 - sandP) * 20;
+  const botH = 4 + sandP * 20;
+  c.fillStyle = "#ffd670";
+  // 上腔余沙
+  if (topH > 1) {
+    c.beginPath();
+    c.moveTo(-topH * 0.85, -3 - topH);
+    c.lineTo(topH * 0.85, -3 - topH);
+    c.lineTo(0, -2);
+    c.closePath();
+    c.fill();
+  }
+  // 下腔堆积沙丘
+  c.beginPath();
+  c.moveTo(-19, 31);
+  c.quadraticCurveTo(0, 31 - botH * 1.25, 19, 31);
+  c.closePath();
+  c.fill();
+  // 中央细沙流柱与闪点
+  c.strokeStyle = "#fff2a8";
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(0, -1);
+  c.lineTo(0, 31 - botH * 0.7);
+  c.stroke();
+
+  // 上下金色雕花边框帽
+  c.fillStyle = "#e4b35c";
+  c.strokeStyle = ink;
+  c.lineWidth = 2;
+  c.beginPath();
+  c.roundRect(-27, -39, 54, 8, 4);
+  c.roundRect(-27, 31, 54, 8, 4);
+  c.fill();
+  c.stroke();
+  c.restore();
+
+  // 2) 3 处漂浮发光小折纸鹤 + 泛黄情书页（取代普通棕色浮石）
   for (const [i, st] of FLOATING_STONES.entries()) {
-    const dy = sin(t * st.speed + st.phase) * 15 * strength;
-    const dx = cos(t * (st.speed * 0.6) + st.phase) * 4.5 * strength;
-    const rot = sin(t * 1.45 + st.phase) * 0.08 * strength;
-    const { rx, ry } = st;
+    const dy = sin(t * st.speed + st.phase) * 16 * strength;
+    const dx = cos(t * (st.speed * 0.6) + st.phase) * 6 * strength;
+    const rot = sin(t * 1.5 + st.phase) * 0.14 * strength;
 
     c.save();
     c.translate(st.x + dx, st.y + dy);
     c.rotate(rot);
+    glow(c, 0, 0, night ? 44 : 26, "#ffe4a8", night ? 0.42 : 0.18);
 
-    if (night) glow(c, 0, 4, rx * 1.9, "#ffe2a6", 0.22);
-
-    const grad = c.createLinearGradient(-rx, -ry, rx, ry);
-    grad.addColorStop(0, night ? "#bda096" : "#d9b08e");
-    grad.addColorStop(0.55, night ? "#8d6a64" : "#a97d63");
-    grad.addColorStop(1, night ? "#62464b" : "#7c5848");
-    c.fillStyle = grad;
-    c.strokeStyle = ink;
-    c.lineWidth = 2.6;
-    c.lineJoin = "round";
-
-    c.beginPath();
-    c.moveTo(-rx * 0.85, -ry * 0.25);
-    c.lineTo(-rx * 0.2, -ry * 0.92);
-    c.lineTo(rx * 0.72, -ry * 0.52);
-    c.lineTo(rx * 0.96, ry * 0.15);
-    c.lineTo(rx * 0.28, ry * 0.92);
-    c.lineTo(-rx * 0.62, ry * 0.62);
-    c.closePath();
-    c.fill();
-    c.stroke();
-
-    c.fillStyle = "rgba(255, 240, 214, 0.32)";
-    c.beginPath();
-    c.moveTo(-rx * 0.72, -ry * 0.2);
-    c.lineTo(-rx * 0.18, -ry * 0.78);
-    c.lineTo(rx * 0.45, -ry * 0.35);
-    c.lineTo(-rx * 0.05, ry * 0.08);
-    c.closePath();
-    c.fill();
-
-    if (i !== 2) {
-      c.fillStyle = night ? "#859f64" : "#a5c767";
+    if (i === 1) {
+      // 飘浮泛黄腊封情书页
+      c.fillStyle = "#fff4dc";
+      c.strokeStyle = "#946c50";
+      c.lineWidth = 2;
       c.beginPath();
-      c.ellipse(-rx * 0.08, -ry * 0.62, rx * 0.42, ry * 0.2, -0.15, 0, TAU);
+      c.roundRect(-22, -16, 44, 32, 4);
       c.fill();
+      c.stroke();
+      c.beginPath();
+      c.moveTo(-20, -13);
+      c.lineTo(0, 3);
+      c.lineTo(20, -13);
+      c.stroke();
+      c.fillStyle = "#f06d8c";
+      c.beginPath();
+      c.arc(0, 3, 4.5, 0, TAU);
+      c.fill();
+    } else {
+      // 灵动振翅的金色/柔粉小折纸鹤
+      const flap = sin(t * 5.2 + i * 2.1) * 7 * strength;
+      c.fillStyle = i === 0 ? "#fff7e4" : "#ffe2ee";
+      c.strokeStyle = "#8a6250";
+      c.lineWidth = 1.9;
+      c.lineJoin = "round";
+      // 后翼
+      c.beginPath();
+      c.moveTo(-2, 0);
+      c.lineTo(-10, -20 + flap);
+      c.lineTo(8, -2);
+      c.closePath();
+      c.fill();
+      c.stroke();
+      // 身体与头尾
+      c.beginPath();
+      c.moveTo(-20, -4);
+      c.lineTo(0, 6);
+      c.lineTo(18, -6);
+      c.lineTo(24, -2);
+      c.lineTo(14, 2);
+      c.lineTo(0, 10);
+      c.closePath();
+      c.fill();
+      c.stroke();
+      // 前翼
+      c.fillStyle = "#ffffff";
+      c.beginPath();
+      c.moveTo(-4, 2);
+      c.lineTo(4, -22 - flap);
+      c.lineTo(10, 1);
+      c.closePath();
+      c.fill();
+      c.stroke();
     }
     c.restore();
   }
@@ -1014,11 +1109,9 @@ function animateCameraIsland(
     // 2) 立体公转金色胶片环 —— 后半弧（优雅穿梭于岛屿与相簿背后！）
     drawOrbitingFilmstrip(c, filmAngle, "back", night, albumBoost);
 
-    // 3) 岩底 3 颗独立缓浮小浮石
-    drawFloatingStones(c, t, strength, night);
-
-    // 4) 时光影册花园浮空岛底图（Mipmap 锐利层） + 垂摆绿藤
+    // 3) 时光影册花园浮空岛底图（Mipmap 锐利层） + 岩底悬垂金色流沙沙漏与折纸鹤 + 垂摆绿藤
     c.drawImage(pickMipCanvas(baseMips, currentBasePx), 0, 0, SIZE, SIZE);
+    drawFloatingStones(c, t, strength, night);
     drawSwayVines(c, vineSprites, t, strength);
 
     // 5) 摊开精装相簿书光 + 翻页纸鸟 + 留声机音符

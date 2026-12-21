@@ -279,58 +279,220 @@ function drawSwayVines(c: Context, sprites: HTMLCanvasElement[], t: number, stre
   }
 }
 
-function drawFloatingStones(c: Context, t: number, strength: number, night: boolean) {
-  const ink = "#6a4738";
-  c.save();
-  for (const [i, st] of FLOATING_STONES.entries()) {
-    const dy = sin(t * st.speed + st.phase) * 15 * strength;
-    const dx = cos(t * (st.speed * 0.6) + st.phase) * 4.5 * strength;
-    const rot = sin(t * 1.45 + st.phase) * 0.08 * strength;
-    const { rx, ry } = st;
+// 小冉荡高时的可爱轮播台词
+const SWING_RAN_QUOTES = [
+  "哇哇哇！好高呀~",
+  "慢点推哈哈哈哈！",
+  "飞起来啦~ ♡",
+  "小芦接住我呀！",
+];
 
+// 池塘左岸可爱小玉兔坐标
+const RABBIT_X = 414;
+const RABBIT_Y = 786;
+
+/**
+ * 月亮桃花岛专属奇幻底座：
+ * - 岩底生长出淡紫/冰蓝多面体发光月光水晶簇 + 垂落摇曳的银白荧光月华垂丝
+ * - 3 颗漂浮六棱月光水晶碎片（彻底告别普通棕色小土石！）
+ */
+function drawMoonCrystalBase(c: Context, t: number, strength: number, nightBlend: number) {
+  const drawFacetCrystal = (
+    cx: number,
+    cy: number,
+    w: number,
+    h: number,
+    rot: number,
+    hueShift: number,
+  ) => {
     c.save();
-    c.translate(st.x + dx, st.y + dy);
+    c.translate(cx, cy);
     c.rotate(rot);
 
-    if (night) glow(c, 0, 4, rx * 1.9, "#d8c2ff", 0.24);
+    glow(
+      c,
+      0,
+      h * 0.25,
+      w * 2.2 + nightBlend * 18,
+      hueShift > 0 ? "#c8b4ff" : "#9fe4ff",
+      0.22 + nightBlend * 0.34,
+    );
 
-    const grad = c.createLinearGradient(-rx, -ry, rx, ry);
-    grad.addColorStop(0, night ? "#b8a096" : "#d9b08e");
-    grad.addColorStop(0.55, night ? "#886a66" : "#a97d63");
-    grad.addColorStop(1, night ? "#5d464c" : "#7c5848");
+    const grad = c.createLinearGradient(-w, -h * 0.4, w, h);
+    if (hueShift > 0) {
+      grad.addColorStop(0, "#f2e8ff");
+      grad.addColorStop(0.45, "#bfa6ff");
+      grad.addColorStop(1, "#7b63c8");
+    } else {
+      grad.addColorStop(0, "#ebfbff");
+      grad.addColorStop(0.48, "#8fd8ff");
+      grad.addColorStop(1, "#5582c4");
+    }
     c.fillStyle = grad;
-    c.strokeStyle = ink;
-    c.lineWidth = 2.6;
+    c.strokeStyle = nightBlend > 0.5 ? "rgba(235, 240, 255, 0.72)" : "rgba(108, 86, 148, 0.55)";
+    c.lineWidth = 2.0;
     c.lineJoin = "round";
 
     c.beginPath();
-    c.moveTo(-rx * 0.85, -ry * 0.25);
-    c.lineTo(-rx * 0.2, -ry * 0.92);
-    c.lineTo(rx * 0.72, -ry * 0.52);
-    c.lineTo(rx * 0.96, ry * 0.15);
-    c.lineTo(rx * 0.28, ry * 0.92);
-    c.lineTo(-rx * 0.62, ry * 0.62);
+    c.moveTo(0, -h * 0.52);
+    c.lineTo(w * 0.85, -h * 0.08);
+    c.lineTo(w * 0.55, h * 0.55);
+    c.lineTo(0, h);
+    c.lineTo(-w * 0.58, h * 0.52);
+    c.lineTo(-w * 0.84, -h * 0.1);
     c.closePath();
     c.fill();
     c.stroke();
 
-    c.fillStyle = "rgba(255, 240, 214, 0.32)";
+    // 水晶棱面高光折射
+    c.fillStyle = "rgba(255, 255, 255, 0.46)";
     c.beginPath();
-    c.moveTo(-rx * 0.72, -ry * 0.2);
-    c.lineTo(-rx * 0.18, -ry * 0.78);
-    c.lineTo(rx * 0.45, -ry * 0.35);
-    c.lineTo(-rx * 0.05, ry * 0.08);
+    c.moveTo(0, -h * 0.48);
+    c.lineTo(w * 0.72, -h * 0.08);
+    c.lineTo(0, h * 0.24);
+    c.lineTo(-w * 0.28, -h * 0.06);
     c.closePath();
     c.fill();
+    c.restore();
+  };
 
-    if (i !== 2) {
-      c.fillStyle = night ? "#7f9e66" : "#a5c767";
+  c.save();
+  // 1) 岩底垂挂的 5 缕银白发光月华荧光垂丝 + 月光水晶簇（直接挂在岩底前景，辨识度拉满！）
+  const drawCrystalOverlay = () => {
+    const silkRoots: Array<[number, number, number]> = [
+      [350, 938, 92],
+      [464, 1002, 118],
+      [620, 1054, 128],
+      [768, 1012, 106],
+      [892, 936, 88],
+    ];
+    c.lineCap = "round";
+    for (const [idx, [rx, ry, len]] of silkRoots.entries()) {
+      const sway = sin(t * 2.1 + idx * 1.4) * 16 * strength;
+      const tipX = rx + sway;
+      const tipY = ry + len;
+      const sg = c.createLinearGradient(rx, ry, tipX, tipY);
+      sg.addColorStop(0, `rgba(220, 206, 255, ${0.58 + nightBlend * 0.28})`);
+      sg.addColorStop(0.6, `rgba(182, 232, 255, ${0.52 + nightBlend * 0.34})`);
+      sg.addColorStop(1, "rgba(255, 248, 224, 0.08)");
+      c.strokeStyle = sg;
+      c.lineWidth = 2.6;
       c.beginPath();
-      c.ellipse(-rx * 0.08, -ry * 0.62, rx * 0.42, ry * 0.2, -0.15, 0, TAU);
+      c.moveTo(rx, ry);
+      c.quadraticCurveTo(rx + sway * 0.45, ry + len * 0.55, tipX, tipY);
+      c.stroke();
+
+      const tw = 0.55 + 0.45 * sin(t * 3.8 + idx * 1.7);
+      glow(c, tipX, tipY, 18 + nightBlend * 12, "#d8f0ff", (0.4 + nightBlend * 0.45) * tw);
+      c.fillStyle = "#fffef5";
+      c.beginPath();
+      c.arc(tipX, tipY, 4.0 + tw * 1.3, 0, TAU);
       c.fill();
     }
+
+    drawFacetCrystal(516, 1004, 23, 56, 0.22, 1);
+    drawFacetCrystal(626, 1058, 30, 72, -0.04, 0);
+    drawFacetCrystal(726, 1010, 23, 54, -0.24, 1);
+  };
+  drawCrystalOverlay();
+
+  // 3) 3 颗独立缓浮旋转的发光月光水晶碎片（取代普通棕色浮石）
+  for (const [i, st] of FLOATING_STONES.entries()) {
+    const dy = sin(t * st.speed + st.phase) * 16 * strength;
+    const dx = cos(t * (st.speed * 0.6) + st.phase) * 5 * strength;
+    const rot = sin(t * 1.45 + st.phase) * 0.22 * strength;
+    drawFacetCrystal(st.x + dx, st.y + dy, st.rx * 0.9, st.ry * 1.95, rot, i % 2);
+  }
+  c.restore();
+}
+
+/**
+ * 池塘左岸可爱小彩蛋：偶尔眨眼摇耳的白色月光小玉兔（点击会开心蹦一小下！）
+ */
+function drawMoonRabbit(c: Context, t: number, hop: number, nightBlend: number) {
+  const ink = "#6a4c56";
+  const hopY = -sin(hop * Math.PI) * 32;
+  const earWiggle = sin(t * 3.2) * 0.08 + sin(hop * Math.PI) * 0.25;
+  const blink = Math.sin(t * 0.9) > 0.96;
+
+  c.save();
+  c.translate(RABBIT_X, RABBIT_Y);
+
+  // 草地柔和阴影（蹦起时变小变淡）
+  c.fillStyle = "rgba(56, 76, 48, 0.22)";
+  c.beginPath();
+  c.ellipse(0, 6, 18 - hop * 5, 5.5 - hop * 1.5, 0, 0, TAU);
+  c.fill();
+
+  c.translate(0, hopY);
+  if (nightBlend > 0.08) {
+    glow(c, 0, -14, 38, "#eef6ff", 0.34 * nightBlend);
+  }
+
+  // 圆润白胖身子 + 蓬松小尾巴
+  c.fillStyle = "#fff9fc";
+  c.strokeStyle = ink;
+  c.lineWidth = 2;
+  c.beginPath();
+  c.arc(-15, -6, 6.2, 0, TAU);
+  c.fill();
+  c.stroke();
+
+  c.beginPath();
+  c.ellipse(-2, -10, 16, 13, -0.1, 0, TAU);
+  c.fill();
+  c.stroke();
+
+  // 两只长耳朵（带粉嫩耳廓）
+  for (const [side, rot] of [
+    [-1, -0.22 - earWiggle],
+    [1, 0.14 + earWiggle * 0.7],
+  ] as Array<[number, number]>) {
+    c.save();
+    c.translate(8 + side * 4, -28);
+    c.rotate(rot);
+    c.fillStyle = "#fff9fc";
+    c.beginPath();
+    c.ellipse(0, -12, 4.6, 13, 0, 0, TAU);
+    c.fill();
+    c.stroke();
+    c.fillStyle = "#ffc2d8";
+    c.beginPath();
+    c.ellipse(0, -11, 2.2, 8.2, 0, 0, TAU);
+    c.fill();
     c.restore();
   }
+
+  // 圆圆小脑袋
+  c.fillStyle = "#fffbfe";
+  c.beginPath();
+  c.arc(10, -21, 12, 0, TAU);
+  c.fill();
+  c.stroke();
+
+  // 粉腮红 + 可爱眨眼
+  c.fillStyle = "rgba(255, 148, 184, 0.45)";
+  c.beginPath();
+  c.ellipse(15, -18, 3.2, 1.9, 0, 0, TAU);
+  c.fill();
+
+  if (blink) {
+    c.strokeStyle = "#4d323a";
+    c.lineWidth = 1.8;
+    c.beginPath();
+    c.arc(14.5, -22, 2.4, 0.1 * Math.PI, 0.9 * Math.PI);
+    c.stroke();
+  } else {
+    c.fillStyle = "#4d323a";
+    c.beginPath();
+    c.arc(14.5, -22.5, 2.2, 0, TAU);
+    c.fill();
+    c.fillStyle = "#ffffff";
+    c.beginPath();
+    c.arc(15.2, -23.3, 0.85, 0, TAU);
+    c.fill();
+  }
+
   c.restore();
 }
 
@@ -565,10 +727,13 @@ function drawCoupleSwingScene(
   swingAngle: number,
   swingVel: number,
   nightBlend: number,
+  pushAction: number,
+  quoteText: string,
+  quoteAlpha: number,
 ) {
   const ink = "#5f3e32";
-  // 计算推秋千的联动力度（当秋千向后荡到右侧靠近小芦时，小芦顺势伸手轻推！）
-  const pushFactor = clamp((swingAngle - 0.06) / 0.26);
+  // 计算推秋千的联动力度（自然随摆轻推 + 点击触发的小芦“用力推一下”大前倾动作！）
+  const pushFactor = clamp(Math.max((swingAngle - 0.06) / 0.26, pushAction * 1.45), 1.45);
 
   // 秋千木板端点位置
   const seatX = SWING_PIVOT_X + sin(swingAngle) * SWING_ROPE_LEN;
@@ -620,13 +785,13 @@ function drawCoupleSwingScene(
   c.fill();
   c.stroke();
 
-  // 上半身随推秋千动作自然微微前倾（向左倾斜）
+  // 上半身随推秋千动作自然前倾（点击发力推时小芦会明显前探双臂送出！）
   c.save();
-  c.translate(-2, -46);
-  c.rotate(-0.07 - pushFactor * 0.14);
+  c.translate(-2 - pushAction * 9, -46);
+  c.rotate(-0.07 - pushFactor * 0.19);
 
-  // 后臂（配合前臂一起伸向秋千方向轻推）
-  const armReach = -0.35 - pushFactor * 0.58;
+  // 后臂（配合前臂一起伸向秋千方向用力一推）
+  const armReach = -0.35 - pushFactor * 0.62;
   c.save();
   c.translate(-6, -34);
   c.rotate(armReach - 0.08);
@@ -975,6 +1140,68 @@ function drawCoupleSwingScene(
     glow(c, (seatX + BOY_FOOT_X) * 0.5, 625, 115, "#ffe4f2", 0.22 * nightBlend);
   }
 
+  // 点击推秋千时，小冉头顶跟随秋千高空飞荡的可爱对话气泡（高对比醒目不融进树冠！）
+  if (quoteAlpha > 0.03 && quoteText) {
+    const bx = Math.max(260, seatX - 46);
+    const by = Math.max(220, seatY - 102 - (1 - quoteAlpha) * 10);
+    c.save();
+    c.globalAlpha = quoteAlpha;
+    c.translate(bx, by);
+    c.font = 'bold 24px "PingFang SC", "Microsoft YaHei", sans-serif';
+    const textW = c.measureText(quoteText).width;
+    const pillW = Math.max(176, textW + 42);
+    const pillH = 48;
+
+    c.shadowColor = nightBlend > 0.5 ? "rgba(18, 14, 48, 0.55)" : "rgba(184, 72, 120, 0.26)";
+    c.shadowBlur = 14;
+    c.shadowOffsetY = 4;
+    c.fillStyle = nightBlend > 0.5 ? "rgba(38, 30, 74, 0.96)" : "rgba(255, 255, 255, 0.98)";
+    c.strokeStyle = nightBlend > 0.5 ? "#ffb4d6" : "#ff76a8";
+    c.lineWidth = 3;
+    c.beginPath();
+    c.roundRect(-pillW / 2, -pillH / 2, pillW, pillH, 24);
+    c.fill();
+    c.stroke();
+
+    c.shadowBlur = 0;
+    c.shadowOffsetY = 0;
+    // 底部指向小冉的小三角气泡尖
+    c.beginPath();
+    c.moveTo(4, pillH / 2 - 2);
+    c.lineTo(18, pillH / 2 + 11);
+    c.lineTo(22, pillH / 2 - 2);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    c.fillStyle = nightBlend > 0.5 ? "#ffd6ea" : "#c9386e";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText(quoteText, 0, 1);
+    c.restore();
+  }
+
+  // 小芦发力推的瞬间浮现一颗俏皮小提示「抓稳啦~」
+  if (pushAction > 0.25) {
+    const pa = clamp((pushAction - 0.25) / 0.5);
+    c.save();
+    c.globalAlpha = pa * 0.94;
+    c.translate(BOY_FOOT_X + 34, BOY_FOOT_Y - 134 - (1 - pa) * 10);
+    c.fillStyle = nightBlend > 0.5 ? "rgba(28, 44, 84, 0.9)" : "rgba(255, 255, 255, 0.92)";
+    c.strokeStyle = "#8bc2ff";
+    c.lineWidth = 2.2;
+    c.beginPath();
+    c.roundRect(-54, -18, 108, 34, 17);
+    c.fill();
+    c.stroke();
+    c.fillStyle = nightBlend > 0.5 ? "#cce6ff" : "#3a72b5";
+    c.font = 'bold 18px "PingFang SC", "Microsoft YaHei", sans-serif';
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText("抓稳啦~", 0, 1);
+    c.restore();
+  }
+
   c.restore();
 }
 
@@ -999,10 +1226,11 @@ type FxParticle = Point & {
   kind: "petal" | "star" | "heart" | "drop" | "trail";
 };
 
-type Region = "monument" | "swing" | "pond" | "tree" | "enter" | "sky";
+type Region = "monument" | "swing" | "rabbit" | "pond" | "tree" | "enter" | "sky";
 
 function hitRegion(p: Point): Region {
-  if (Math.hypot(p.x - SWING_PIVOT_X, p.y - 600) < 135) return "swing";
+  if (Math.hypot(p.x - SWING_PIVOT_X - 24, p.y - 600) < 155) return "swing";
+  if (Math.hypot(p.x - RABBIT_X, p.y - (RABBIT_Y - 12)) < 54) return "rabbit";
   const pondDist = ((p.x - POND_CX) / POND_RX) ** 2 + ((p.y - POND_CY) / POND_RY) ** 2;
   if (pondDist <= 1.08) return "pond";
   if (p.x > 165 && p.x < 575 && p.y > 210 && p.y < 685) return "monument";
@@ -1067,6 +1295,10 @@ function animateMoonIsland(
   let nightBlend = state.current.night ? 1 : 0;
   let swingPhase = 0.6;
   let swingBoost = 0;
+  let pushAction = 0;
+  let quoteTimer = 0;
+  let quoteIdx = 0;
+  let rabbitHop = 0;
   let autoRippleTimer = 0.4;
 
   let clock = performance.now() / 1000;
@@ -1129,10 +1361,25 @@ function animateMoonIsland(
     }
 
     if (area === "swing" && (pressed || changed)) {
+      if (pressed) {
+        event.stopPropagation();
+        // 点击推秋千：小芦立刻发力推一把，秋千大幅向前高飞，小冉开心喊出台词！
+        pushAction = 1.0;
+        swingBoost = Math.min(1.65, swingBoost + 0.95);
+        // 顺势让相位靠近小芦身前发力点，立刻向左前方高高荡出去！
+        swingPhase = 0.92;
+        quoteTimer = 2.6;
+        quoteIdx = (quoteIdx + 1) % SWING_RAN_QUOTES.length;
+        emit({ x: SWING_PIVOT_X - 20, y: 580 }, "petal", 7);
+        emit({ x: SWING_PIVOT_X + 12, y: 550 }, "heart", 4);
+      } else {
+        swingBoost = Math.min(1.1, swingBoost + 0.22);
+        emit({ x: SWING_PIVOT_X, y: 600 }, "petal", 2);
+      }
+    } else if (area === "rabbit" && (pressed || changed)) {
       if (pressed) event.stopPropagation();
-      swingBoost = Math.min(1.0, swingBoost + (pressed ? 0.78 : 0.25));
-      emit({ x: SWING_PIVOT_X, y: 600 }, "petal", pressed ? 5 : 2);
-      if (pressed) emit({ x: SWING_PIVOT_X + 20, y: 565 }, "heart", 3);
+      if (rabbitHop <= 0.05) rabbitHop = 1.0;
+      if (pressed) emit({ x: RABBIT_X + 8, y: RABBIT_Y - 30 }, "heart", 3);
     } else if (area === "pond" && (pressed || clock - lastRipple > 0.16)) {
       if (pressed) event.stopPropagation();
       lastRipple = clock;
@@ -1210,14 +1457,18 @@ function animateMoonIsland(
     canvas.style.translate =
       drift.toFixed(2) + "% " + (-5.4 * lift * strength).toFixed(2) + "%";
 
-    // 更新秋千摆动物理、4 条锦鲤自然游动物理与池塘波纹
-    const swingFreq = 2.05;
+    // 更新秋千摆动物理、小芦发力推动作、小玉兔蹦跳、4 条锦鲤自然游动与池塘波纹
+    const swingFreq = 2.05 + Math.min(0.45, swingBoost * 0.24);
     swingPhase += swingFreq * dt;
-    swingBoost *= Math.exp(-1.1 * dt);
+    swingBoost *= Math.exp(-0.58 * dt);
+    pushAction = Math.max(0, pushAction - dt * 1.65);
+    quoteTimer = Math.max(0, quoteTimer - dt);
+    rabbitHop = Math.max(0, rabbitHop - dt * 2.1);
 
     updateKoiAgents(kois, dt, hovered === "pond" ? pointer : null, strength);
 
-    const swingAmp = (0.24 + swingBoost * 0.22) * strength;
+    // 点击发力推后可荡高达 ~0.82 rad，飞向荷花池上空！
+    const swingAmp = Math.min(0.84, (0.24 + swingBoost * 0.38) * strength);
     const swingAngle = sin(swingPhase) * swingAmp;
     const swingVel = cos(swingPhase) * swingAmp * swingFreq;
 
@@ -1247,11 +1498,9 @@ function animateMoonIsland(
     }
     c.globalAlpha = 1;
 
-    // 3) 岩底 3 颗独立缓浮小浮石
-    drawFloatingStones(c, t, strength, nightBlend > 0.5);
-
-    // 4) 桃花池塘浮空岛底图（Mipmap 锐利层） + 垂摆绿藤
+    // 3) 桃花池塘浮空岛底图（Mipmap 锐利层） + 月亮岛专属前景底座（发光月光水晶簇 + 荧光垂丝 + 浮晶） + 垂摆绿藤
     c.drawImage(pickMipCanvas(baseMips, currentBasePx), 0, 0, SIZE, SIZE);
+    drawMoonCrystalBase(c, t, strength, nightBlend);
     drawSwayVines(c, vineSprites, t, strength);
 
     // 5) 左侧青石花坛上的昼夜变形地标（白天暖阳桃花花环 <-> 星夜鎏金大弯月）
@@ -1259,6 +1508,9 @@ function animateMoonIsland(
 
     // 6) 翡翠碧水荷花池：自然巡游小锦鲤 + 扩散水波纹 + 月光倒影
     drawPondLife(c, t, kois, ripples, nightBlend);
+
+    // 6b) 池塘左岸可爱月光小玉兔（眨眼摇耳，点击会蹦跳！）
+    drawMoonRabbit(c, t, rabbitHop, nightBlend);
 
     // 7) 池塘边 2 盏暖光小木灯笼 + 4 朵睡莲呼吸微光
     for (const [i, [lx, ly]] of LANTERNS.entries()) {
@@ -1273,8 +1525,21 @@ function animateMoonIsland(
       }
     }
 
-    // 8) 核心恋爱场景：桃花树下，男生（小芦）在后方轻推坐在秋千上的女生（小冉）！
-    drawCoupleSwingScene(c, t, swingAngle, swingVel, nightBlend);
+    // 8) 核心恋爱场景：桃花树下，男生（小芦）推秋千 + 点击发力飞高 + 小冉软萌台词气泡！
+    const quoteAlpha =
+      quoteTimer > 0
+        ? Math.min(1, quoteTimer * 1.8) * Math.min(1, (2.6 - quoteTimer) * 9.5)
+        : 0;
+    drawCoupleSwingScene(
+      c,
+      t,
+      swingAngle,
+      swingVel,
+      nightBlend,
+      pushAction,
+      SWING_RAN_QUOTES[quoteIdx],
+      quoteAlpha,
+    );
 
     // 9) 桃花树冠持续飘落的立体翻卷桃花瓣（落入池塘水面时激起晶莹水波纹！）
     for (const pt of fallingPetals) {

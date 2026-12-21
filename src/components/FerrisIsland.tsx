@@ -234,67 +234,123 @@ function drawSwayVines(c: Context, sprites: HTMLCanvasElement[], t: number, stre
 }
 
 /**
- * 绘制岩底 3 颗独立缓浮的水彩风小浮石（呼应云端失重浮空感）
+ * 摩天轮游乐园岛专属底座：
+ * - 岩底咬合慢转的 2 枚童话黄铜/暖木机械小齿轮
+ * - 3 颗漂浮游乐场彩色星星灯球（取代千篇一律的棕色石头！）
  */
 function drawFloatingStones(c: Context, t: number, strength: number, night: boolean) {
   const ink = "#6a4738";
-  c.save();
-  for (const [i, st] of FLOATING_STONES.entries()) {
-    const dy = sin(t * st.speed + st.phase) * 16 * strength;
-    const dx = cos(t * (st.speed * 0.6) + st.phase) * 5 * strength;
-    const rot = sin(t * 1.5 + st.phase) * 0.08 * strength;
-    const rx = st.rx;
-    const ry = st.ry;
-
+  const drawGear = (cx: number, cy: number, r: number, teeth: number, angle: number, col: string) => {
     c.save();
-    c.translate(st.x + dx, st.y + dy);
-    c.rotate(rot);
-
-    // 柔和底光（夜晚透出微弱星尘反光）
-    if (night) {
-      glow(c, 0, 4, rx * 1.9, "#ffe39c", 0.22);
-    }
-
-    // 多面手绘岩石外轮廓
-    const grad = c.createLinearGradient(-rx, -ry, rx, ry);
-    grad.addColorStop(0, night ? "#bfa08c" : "#d9b08e");
-    grad.addColorStop(0.55, night ? "#8d6b5e" : "#a97d63");
-    grad.addColorStop(1, night ? "#634945" : "#7c5848");
-    c.fillStyle = grad;
+    c.translate(cx, cy);
+    c.rotate(angle);
+    c.fillStyle = col;
     c.strokeStyle = ink;
-    c.lineWidth = 2.6;
-    c.lineJoin = "round";
-
+    c.lineWidth = 2.4;
     c.beginPath();
-    c.moveTo(-rx * 0.85, -ry * 0.25);
-    c.lineTo(-rx * 0.2, -ry * 0.92);
-    c.lineTo(rx * 0.72, -ry * 0.52);
-    c.lineTo(rx * 0.96, ry * 0.15);
-    c.lineTo(rx * 0.28, ry * 0.92);
-    c.lineTo(-rx * 0.62, ry * 0.62);
+    for (let i = 0; i < teeth; i++) {
+      const a0 = (i / teeth) * TAU;
+      const a1 = ((i + 0.32) / teeth) * TAU;
+      const a2 = ((i + 0.5) / teeth) * TAU;
+      const a3 = ((i + 0.82) / teeth) * TAU;
+      const rOut = r + 7;
+      if (i === 0) c.moveTo(cos(a0) * r, sin(a0) * r);
+      else c.lineTo(cos(a0) * r, sin(a0) * r);
+      c.lineTo(cos(a1) * rOut, sin(a1) * rOut);
+      c.lineTo(cos(a2) * rOut, sin(a2) * rOut);
+      c.lineTo(cos(a3) * r, sin(a3) * r);
+    }
     c.closePath();
     c.fill();
     c.stroke();
-
-    // 岩块受光面折棱高光
-    c.fillStyle = "rgba(255, 240, 214, 0.34)";
+    c.fillStyle = "#fff6de";
     c.beginPath();
-    c.moveTo(-rx * 0.72, -ry * 0.2);
-    c.lineTo(-rx * 0.18, -ry * 0.78);
-    c.lineTo(rx * 0.45, -ry * 0.35);
-    c.lineTo(-rx * 0.05, ry * 0.08);
-    c.closePath();
+    c.arc(0, 0, r * 0.34, 0, TAU);
     c.fill();
-
-    // 顶面点缀一抹小小青苔高光（与岛屿草坪呼应）
-    if (i !== 2) {
-      c.fillStyle = night ? "#7f9e5d" : "#a5c767";
-      c.beginPath();
-      c.ellipse(-rx * 0.08, -ry * 0.62, rx * 0.42, ry * 0.2, -0.15, 0, TAU);
-      c.fill();
-    }
-
+    c.stroke();
     c.restore();
+  };
+
+  c.save();
+  // 1) 岩底双咬合慢转童话齿轮
+  drawGear(548, 1028, 28, 8, t * 0.65 * strength, "#e8bd72");
+  drawGear(602, 1068, 21, 7, -t * 0.86 * strength + 0.3, "#d89c6a");
+
+  // 2) 3 颗漂浮彩色星星灯球（配纤细垂坠星穗）
+  const orbColors = ["#ff9bb8", "#9ad8ff", "#ffe084"];
+  for (const [i, st] of FLOATING_STONES.entries()) {
+    const dy = sin(t * st.speed + st.phase) * 16 * strength;
+    const dx = cos(t * (st.speed * 0.6) + st.phase) * 5 * strength;
+    const r = st.rx * 0.92;
+    const col = orbColors[i % orbColors.length];
+
+    c.save();
+    c.translate(st.x + dx, st.y + dy);
+    glow(c, 0, 0, r * (night ? 2.6 : 1.7), col, night ? 0.55 : 0.25);
+
+    // 底部轻摆小流苏丝
+    c.strokeStyle = "#fff4d2";
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(0, r);
+    c.quadraticCurveTo(sin(t * 3 + i) * 6, r + 14, sin(t * 3 + i) * 9, r + 24);
+    c.stroke();
+
+    // 彩色玻璃灯球本体
+    const g = c.createRadialGradient(-r * 0.3, -r * 0.3, 2, 0, 0, r);
+    g.addColorStop(0, "#ffffff");
+    g.addColorStop(0.42, col);
+    g.addColorStop(1, "#7c5870");
+    c.fillStyle = g;
+    c.strokeStyle = ink;
+    c.lineWidth = 2.2;
+    c.beginPath();
+    c.arc(0, 0, r, 0, TAU);
+    c.fill();
+    c.stroke();
+
+    // 球心小星星高光
+    fleck(c, 0, 0, r * 0.42, "#fffef2");
+    c.restore();
+  }
+  c.restore();
+}
+
+/**
+ * 摩天轮岩底悬挂的游乐场彩色暖光灯链（9 颗呼吸灯泡）
+ */
+function drawParkUnderGarland(c: Context, t: number, strength: number, night: boolean) {
+  c.save();
+  const pts: Array<[number, number]> = [
+    [298, 916],
+    [455, 998],
+    [625, 1028],
+    [795, 992],
+    [958, 906],
+  ];
+  c.strokeStyle = "#7a533c";
+  c.lineWidth = 2.6;
+  c.beginPath();
+  c.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) {
+    const mx = (pts[i - 1][0] + pts[i][0]) / 2;
+    const my = (pts[i - 1][1] + pts[i][1]) / 2 + 18 + sin(t * 2.2 + i) * 4 * strength;
+    c.quadraticCurveTo(mx, my, pts[i][0], pts[i][1]);
+  }
+  c.stroke();
+
+  const bulbCols = ["#ffe28a", "#ffa2be", "#9be2ff", "#ffd480"];
+  for (let i = 0; i < 9; i++) {
+    const u = (i + 0.5) / 9;
+    const x = 316 + u * 624;
+    const y = 926 + sin(u * Math.PI) * 108 + sin(t * 2.4 + i) * 3 * strength;
+    const pulse = 0.5 + 0.5 * sin(t * 4.2 + i * 0.9);
+    const col = bulbCols[i % bulbCols.length];
+    glow(c, x, y, (night ? 32 : 18) + pulse * 10, col, (night ? 0.58 : 0.24) + pulse * 0.26);
+    c.fillStyle = "#fffef2";
+    c.beginPath();
+    c.arc(x, y, 4.5 + pulse * 1.5, 0, TAU);
+    c.fill();
   }
   c.restore();
 }
@@ -1077,11 +1133,10 @@ function animateFerrisIsland(
     }
     c.globalAlpha = 1;
 
-    // 3) 岩底 3 颗独立缓浮的小浮石
-    drawFloatingStones(c, t, strength, night);
-
-    // 4) 浮空岛主体（Mipmap 锐利层）与垂摆绿藤
+    // 3) 浮空岛主体（Mipmap 锐利层）、游乐场岩底双齿轮/星星球与暖光串灯链 + 垂摆绿藤
     c.drawImage(pickMipCanvas(baseMips, currentBasePx), 0, 0, SIZE, SIZE);
+    drawFloatingStones(c, t, strength, night);
+    drawParkUnderGarland(c, t, strength, night);
     drawSwayVines(c, vineSprites, t, strength);
 
     // 5) 正面真旋转摩天轮大轮盘 & 12 个放大约 12% 的竖直马卡龙座舱，前景 A 字支架与鎏金轴遮挡
