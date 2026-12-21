@@ -372,18 +372,64 @@ export function WorldHub({
 
     const shootingStars: ShootingStar[] = [];
     const kunSparks: KunSpark[] = [];
-    let shootTimer = 0.22;
-    let showerTimer = 3.2;
+    let shootTimer = 0.55;
+    let showerTimer = 4.5;
     let kunSparkTimer = 0;
 
     // 预加载星夜专属透明水波光纱星鲲（精修版 1：清透冰蓝焦散丝纱）
+    // 预缩放离屏缓存，彻底消除 2K 高分屏下每帧切图重采样带来的卡顿感
     const kunImg = new Image();
     kunImg.decoding = "async";
+    let kunSprite: HTMLCanvasElement | null = null;
+    const rebuildKunSprite = () => {
+      if (!kunImg.complete || kunImg.naturalWidth <= 0) return;
+      const targetW = Math.round(Math.max(280, Math.min(width * 0.245, 520)) * 1.15 * dpr);
+      const targetH = Math.round(targetW * (kunImg.naturalHeight / kunImg.naturalWidth));
+      if (kunSprite && Math.abs(kunSprite.width - targetW) < 24) return;
+      const off = document.createElement("canvas");
+      off.width = targetW;
+      off.height = targetH;
+      const octx = off.getContext("2d");
+      if (!octx) return;
+      octx.imageSmoothingEnabled = true;
+      octx.imageSmoothingQuality = "high";
+      octx.drawImage(kunImg, 0, 0, targetW, targetH);
+      kunSprite = off;
+    };
+    kunImg.onload = rebuildKunSprite;
     kunImg.src = "/images/hub/night-spirit-kun.webp?v=2";
 
-    // 灵鲲起始放在可见左偏中上方夜空，切换星夜瞬间就能看到它优雅游过！
-    let whaleX = width * 0.22;
-    let prevWhaleY = height * 0.175;
+    // 6 条覆盖全屏星海的三次贝塞尔广角大航道（上/中/下、左→右与右→左交替自由漫游）
+    interface KunRoute {
+      p0: [number, number];
+      p1: [number, number];
+      p2: [number, number];
+      p3: [number, number];
+      scale: number;
+      alpha: number;
+      duration: number;
+    }
+    const KUN_ROUTES: KunRoute[] = [
+      // 0: 左上极光轻潜穿过中央星海 → 右中云海（迎宾开场航道）
+      { p0: [-0.18, 0.21], p1: [0.3, 0.12], p2: [0.66, 0.44], p3: [1.2, 0.54], scale: 1.04, alpha: 0.94, duration: 21 },
+      // 1: 右下深海大弧优雅拉升 → 左上极光
+      { p0: [1.2, 0.78], p1: [0.7, 0.84], p2: [0.34, 0.42], p3: [-0.2, 0.24], scale: 0.96, alpha: 0.92, duration: 23 },
+      // 2: 左下云海柔和穿行中下星海 → 右下云层（远处景深）
+      { p0: [-0.2, 0.76], p1: [0.28, 0.58], p2: [0.72, 0.8], p3: [1.2, 0.6], scale: 0.86, alpha: 0.86, duration: 24 },
+      // 3: 右上极光轻掠中空大波浪 → 左中上方
+      { p0: [1.2, 0.18], p1: [0.68, 0.38], p2: [0.32, 0.14], p3: [-0.2, 0.34], scale: 1.08, alpha: 0.95, duration: 20 },
+      // 4: 左中偏下对角线舒展飞跃 → 右上极光
+      { p0: [-0.2, 0.64], p1: [0.36, 0.56], p2: [0.64, 0.24], p3: [1.2, 0.16], scale: 0.98, alpha: 0.92, duration: 22 },
+      // 5: 右中偏上宽广 S 潜游 → 左下星海
+      { p0: [1.2, 0.38], p1: [0.68, 0.68], p2: [0.3, 0.84], p3: [-0.2, 0.66], scale: 0.9, alpha: 0.88, duration: 24 },
+    ];
+
+    let kunRouteIdx = 0;
+    let kunProgress = 0.22; // 切换星夜瞬间就能看到它优雅游在左上方星海，随后自然下潜穿行全屏！
+    let kunSwimPhase = 0;
+    let smoothHeading = 0;
+    let smoothCurvature = 0;
+    let kunInitialized = false;
 
     const meteorPalettes = [
       { tint: "242, 250, 255", glow: "148, 218, 255" }, // 冰蓝星光
@@ -391,38 +437,45 @@ export function WorldHub({
       { tint: "255, 238, 252", glow: "212, 178, 255" }, // 丁香樱紫
     ];
 
-    const spawnShootingStar = (forceHero = false, offsetX = 0, offsetY = 0) => {
-      const isHero = forceHero || Math.random() < 0.68;
+    const spawnShootingStar = (forceHero = false, offsetX = 0, offsetY = 0, initialLife = 0) => {
+      const isHero = forceHero || Math.random() < 0.66;
       const palette = meteorPalettes[Math.floor(Math.random() * meteorPalettes.length)];
-      const angle = (Math.PI * (146 + Math.random() * 14)) / 180; // 右上向西南飒爽斜掠
+      const angle = (Math.PI * (145 + Math.random() * 14)) / 180; // 右上向西南优雅斜掠
+      // 放慢节奏：每颗流星柔缓划过约 1.5~2.3 秒，从容可许愿
       const speed = isHero
-        ? 1280 + Math.random() * 640
-        : 1520 + Math.random() * 580;
-      const baseX = width * (0.24 + Math.random() * 0.86) + offsetX;
-      const baseY = height * (0.015 + Math.random() * 0.36) + offsetY;
+        ? 440 + Math.random() * 240
+        : 540 + Math.random() * 220;
+      const maxLife = isHero
+        ? 1.55 + Math.random() * 0.72
+        : 1.18 + Math.random() * 0.48;
+      const baseX = width * (0.28 + Math.random() * 0.78) + offsetX;
+      const baseY = height * (0.02 + Math.random() * 0.36) + offsetY;
       shootingStars.push({
-        x: baseX,
-        y: baseY,
+        x: baseX + Math.cos(angle) * speed * initialLife,
+        y: baseY + Math.sin(angle) * speed * initialLife,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
-        len: isHero ? 210 + Math.random() * 160 : 120 + Math.random() * 85,
-        life: 0,
-        maxLife: isHero ? 0.46 + Math.random() * 0.22 : 0.3 + Math.random() * 0.16,
+        len: isHero ? 175 + Math.random() * 120 : 105 + Math.random() * 68,
+        life: initialLife,
+        maxLife,
         tier: isHero ? "hero" : "distant",
         tint: palette.tint,
         glowTint: palette.glow,
-        width: isHero ? 2.2 + Math.random() * 1.3 : 1.2 + Math.random() * 0.55,
+        width: isHero ? 2.1 + Math.random() * 1.2 : 1.15 + Math.random() * 0.5,
       });
     };
 
     if (isNight) {
-      // 进入星夜先送上三颗错落划过的迎宾流星
-      spawnShootingStar(true);
-      spawnShootingStar(true, -160, 48);
-      spawnShootingStar(false);
+      // 进入星夜先送上两颗舒缓错落的迎宾流星
+      spawnShootingStar(true, 0, 0, 0.25);
+      spawnShootingStar(false, -140, 42, 0.05);
     }
 
-    window.addEventListener("resize", resize);
+    const handleResize = () => {
+      resize();
+      rebuildKunSprite();
+    };
+    window.addEventListener("resize", handleResize);
 
     let frameId = 0;
     let lastTime = performance.now();
@@ -576,48 +629,121 @@ export function WorldHub({
       });
       ctx.restore();
 
-      // 2. 星夜专属动漫彩蛋：28 段柔性脊椎波浪游动的发光星海灵鲲 + 高速多层次动漫流星雨
+      // 2. 星夜专属彩蛋：全屏立体贝塞尔航道 60fps 丝滑漫游的透明水波光纱星鲲 + 柔缓许愿流星雨
       if (isNight) {
-        const kunW = Math.max(240, Math.min(width * 0.22, 470));
-        const kunSpeed = Math.max(46, width * 0.032);
-        whaleX += kunSpeed * dt;
-        if (whaleX > width + kunW * 0.72) {
-          whaleX = -kunW * 0.72;
-        }
-        const whaleY =
-          height * 0.175 +
-          Math.sin(elapsed * 0.58) * Math.min(46, height * 0.034) +
-          Math.cos(elapsed * 0.27) * 14;
-        const dyVel = (whaleY - prevWhaleY) / Math.max(dt, 0.008);
-        prevWhaleY = whaleY;
-        const pitch = Math.max(-0.16, Math.min(0.16, Math.atan2(dyVel, kunSpeed) * 0.42));
+        const route = KUN_ROUTES[kunRouteIdx];
+        // 柔和摆尾推进 + 滑翔韵律（摆尾时微幅加速，展开时顺滑滑翔）
+        kunSwimPhase += dt * 1.95;
+        const glideRhythm = 1 + 0.1 * Math.sin(kunSwimPhase);
+        kunProgress += (dt / route.duration) * glideRhythm;
 
-        // 持续生成尾后冰蓝星河光尘与上浮透明星泡
+        if (kunProgress >= 1) {
+          kunProgress = 0;
+          kunInitialized = false;
+          // 游出屏幕后切换到另一条不同方向的优雅全屏航道
+          const candidates = KUN_ROUTES.map((_, idx) => idx).filter((idx) => idx !== kunRouteIdx);
+          kunRouteIdx = candidates[Math.floor(Math.random() * candidates.length)];
+        }
+
+        const activeRoute = KUN_ROUTES[kunRouteIdx];
+        const t = Math.max(0, Math.min(1, kunProgress));
+        const mt = 1 - t;
+        const x0 = activeRoute.p0[0] * width;
+        const y0 = activeRoute.p0[1] * height;
+        const x1 = activeRoute.p1[0] * width;
+        const y1 = activeRoute.p1[1] * height;
+        const x2 = activeRoute.p2[0] * width;
+        const y2 = activeRoute.p2[1] * height;
+        const x3 = activeRoute.p3[0] * width;
+        const y3 = activeRoute.p3[1] * height;
+
+        // 三次贝塞尔精确解析位置、一阶切线速度、二阶曲率（彻底消除帧差分抖动）
+        const whaleX =
+          mt * mt * mt * x0 +
+          3 * mt * mt * t * x1 +
+          3 * mt * t * t * x2 +
+          t * t * t * x3;
+        const whaleY =
+          mt * mt * mt * y0 +
+          3 * mt * mt * t * y1 +
+          3 * mt * t * t * y2 +
+          t * t * t * y3;
+
+        const dxdt =
+          3 * mt * mt * (x1 - x0) +
+          6 * mt * t * (x2 - x1) +
+          3 * t * t * (x3 - x2);
+        const dydt =
+          3 * mt * mt * (y1 - y0) +
+          6 * mt * t * (y2 - y1) +
+          3 * t * t * (y3 - y2);
+        const d2x = 6 * mt * (x2 - 2 * x1 + x0) + 6 * t * (x3 - 2 * x2 + x1);
+        const d2y = 6 * mt * (y2 - 2 * y1 + y0) + 6 * t * (y3 - 2 * y2 + y1);
+
+        const rawHeading = Math.atan2(dydt, dxdt);
+        const speedSq = dxdt * dxdt + dydt * dydt + 1e-4;
+        const rawCurvature = ((dxdt * d2y - dydt * d2x) / Math.pow(speedSq, 1.5)) * width;
+
+        if (!kunInitialized) {
+          smoothHeading = rawHeading;
+          smoothCurvature = rawCurvature;
+          kunInitialized = true;
+        } else {
+          let hDiff = rawHeading - smoothHeading;
+          while (hDiff > Math.PI) hDiff -= Math.PI * 2;
+          while (hDiff < -Math.PI) hDiff += Math.PI * 2;
+          smoothHeading += hDiff * Math.min(1, dt * 6.5);
+          smoothCurvature += (rawCurvature - smoothCurvature) * Math.min(1, dt * 4.5);
+        }
+
+        const facingLeft = activeRoute.p3[0] < activeRoute.p0[0];
+        const baseKunW = Math.max(260, Math.min(width * 0.235, 490));
+        const kunWFinal = baseKunW * activeRoute.scale;
+        const aspect =
+          kunImg.complete && kunImg.naturalWidth > 0
+            ? kunImg.naturalHeight / kunImg.naturalWidth
+            : 0.45;
+        const kunH = kunWFinal * aspect;
+
+        // 实时计算鱼尾尖端的真实世界坐标，让星泡与星尘精准从摆动的尾翼轻盈飘出
+        const dirX = Math.cos(smoothHeading);
+        const dirY = Math.sin(smoothHeading);
+        const perpX = -dirY;
+        const perpY = dirX;
+        const tailLocalY =
+          (Math.sin(kunSwimPhase - 3.1) * kunH * 0.068 +
+            Math.max(-1.4, Math.min(1.4, smoothCurvature)) *
+              (facingLeft ? -1 : 1) *
+              kunH *
+              0.22) *
+          (facingLeft ? -1 : 1);
+        const tailWorldX = whaleX - dirX * (kunWFinal * 0.42) + perpX * tailLocalY;
+        const tailWorldY = whaleY - dirY * (kunWFinal * 0.42) + perpY * tailLocalY;
+
         kunSparkTimer -= dt;
-        if (kunSparkTimer <= 0 && kunSparks.length < 44) {
-          kunSparkTimer = 0.065;
-          const tailOffsetX = -kunW * (0.28 + Math.random() * 0.22);
-          const tailOffsetY = (Math.random() - 0.5) * kunW * 0.16;
-          const isBubble = Math.random() < 0.42;
+        if (kunSparkTimer <= 0 && kunSparks.length < 36) {
+          kunSparkTimer = 0.085;
+          const isBubble = Math.random() < 0.45;
+          const jitter = (Math.random() - 0.5) * kunH * 0.28;
           kunSparks.push({
-            x: whaleX + tailOffsetX,
-            y: whaleY + tailOffsetY,
-            vx: -18 - Math.random() * 34,
-            vy: isBubble ? -14 - Math.random() * 20 : (Math.random() - 0.5) * 18,
-            size: isBubble ? 2.4 + Math.random() * 3.8 : 1.8 + Math.random() * 3.2,
+            x: tailWorldX + perpX * jitter,
+            y: tailWorldY + perpY * jitter,
+            vx: -dirX * (16 + Math.random() * 26) + (Math.random() - 0.5) * 10,
+            vy: -dirY * (14 + Math.random() * 22) + (isBubble ? -12 - Math.random() * 14 : (Math.random() - 0.5) * 10),
+            size: isBubble ? 2.2 + Math.random() * 3.4 : 1.7 + Math.random() * 2.8,
             life: 0,
-            maxLife: 1.4 + Math.random() * 1.4,
+            maxLife: 1.5 + Math.random() * 1.3,
             kind: isBubble ? "bubble" : "spark",
             color:
-              Math.random() < 0.55
+              Math.random() < 0.58
                 ? "#9be6ff"
-                : Math.random() < 0.8
+                : Math.random() < 0.82
                   ? "#d8c2ff"
                   : "#fff7dc",
           });
         }
 
-        // 先绘制灵鲲尾迹星泡与星河碎光
+        // 绘制星鲲尾迹星泡与星河碎光
         for (let i = kunSparks.length - 1; i >= 0; i -= 1) {
           const sp = kunSparks[i];
           sp.life += dt;
@@ -630,63 +756,72 @@ export function WorldHub({
           const p = sp.life / sp.maxLife;
           const fade = Math.sin(p * Math.PI);
           ctx.save();
-          ctx.globalAlpha = fade * (sp.kind === "bubble" ? 0.58 : 0.84);
+          ctx.globalAlpha = fade * (sp.kind === "bubble" ? 0.55 : 0.82) * activeRoute.alpha;
           if (sp.kind === "bubble") {
             ctx.strokeStyle = sp.color;
-            ctx.lineWidth = 1.25;
+            ctx.lineWidth = 1.2;
             ctx.beginPath();
-            ctx.arc(sp.x, sp.y, sp.size * (0.8 + p * 0.4), 0, Math.PI * 2);
+            ctx.arc(sp.x, sp.y, sp.size * (0.82 + p * 0.38), 0, Math.PI * 2);
             ctx.stroke();
-            ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+            ctx.fillStyle = "rgba(255, 255, 255, 0.68)";
             ctx.beginPath();
-            ctx.arc(sp.x - sp.size * 0.28, sp.y - sp.size * 0.28, sp.size * 0.25, 0, Math.PI * 2);
+            ctx.arc(sp.x - sp.size * 0.28, sp.y - sp.size * 0.28, sp.size * 0.24, 0, Math.PI * 2);
             ctx.fill();
           } else {
-            // 四角发光动漫星芒
             ctx.translate(sp.x, sp.y);
             ctx.fillStyle = sp.color;
-            const r = sp.size * (0.7 + 0.5 * Math.sin(elapsed * 8 + i));
+            const r = sp.size * (0.7 + 0.45 * Math.sin(elapsed * 7 + i));
             ctx.beginPath();
-            ctx.moveTo(0, -r * 1.9);
-            ctx.quadraticCurveTo(r * 0.22, -r * 0.22, r * 1.9, 0);
-            ctx.quadraticCurveTo(r * 0.22, r * 0.22, 0, r * 1.9);
-            ctx.quadraticCurveTo(-r * 0.22, r * 0.22, -r * 1.9, 0);
-            ctx.quadraticCurveTo(-r * 0.22, -r * 0.22, 0, -r * 1.9);
+            ctx.moveTo(0, -r * 1.85);
+            ctx.quadraticCurveTo(r * 0.22, -r * 0.22, r * 1.85, 0);
+            ctx.quadraticCurveTo(r * 0.22, r * 0.22, 0, r * 1.85);
+            ctx.quadraticCurveTo(-r * 0.22, r * 0.22, -r * 1.85, 0);
+            ctx.quadraticCurveTo(-r * 0.22, -r * 0.22, 0, -r * 1.85);
             ctx.fill();
           }
           ctx.restore();
         }
 
-        // 绘制 28 段柔性波浪游动的透明水波光纱星鲲（精准保留清透焦散纹理，零硬光晕边界）
-        if (kunImg.complete && kunImg.naturalWidth > 0) {
-          const kunWFinal = Math.max(270, Math.min(width * 0.245, 520));
-          const kunH = kunWFinal * (kunImg.naturalHeight / kunImg.naturalWidth);
+        // 绘制 16 段高速平滑弯身游动的透明水波光纱星鲲（使用预缩放离屏缓存，60fps 零卡顿）
+        const spriteSrc = kunSprite || (kunImg.complete && kunImg.naturalWidth > 0 ? kunImg : null);
+        if (spriteSrc) {
+          const srcW = spriteSrc instanceof HTMLCanvasElement ? spriteSrc.width : spriteSrc.naturalWidth;
+          const srcH = spriteSrc instanceof HTMLCanvasElement ? spriteSrc.height : spriteSrc.naturalHeight;
+          const edgeFade = Math.min(1, t * 7, (1 - t) * 7);
+          // 曲率弯身系数：拐弯时脊椎顺着弯道弧线自然弯曲，游姿舒展柔美
+          const bendFactor = Math.max(-1.4, Math.min(1.4, smoothCurvature)) * (facingLeft ? -1 : 1);
+
           ctx.save();
           ctx.translate(whaleX, whaleY);
-          ctx.rotate(pitch);
+          ctx.rotate(smoothHeading);
+          if (facingLeft) {
+            ctx.scale(1, -1); // 向左游时保持鱼背始终优雅朝上
+          }
 
-          // 28 段柔性脊椎正弦波浪游动形变：头部沉稳清透（右侧 u->1），双叉琉璃燕尾轻盈舒展摆动（左侧 u->0）
-          const slices = 28;
-          const sw = kunImg.naturalWidth / slices;
+          const slices = 16;
+          const sw = srcW / slices;
           const dw = kunWFinal / slices;
           ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = "high";
-          ctx.globalAlpha = 0.94;
+          ctx.imageSmoothingQuality = "medium";
+          ctx.globalAlpha = activeRoute.alpha * edgeFade;
+
           for (let i = 0; i < slices; i += 1) {
             const u = i / (slices - 1); // 0 = 燕尾尖, 1 = 鲲首
-            const flex = Math.pow(1 - u, 1.45);
-            const waveY = Math.sin(elapsed * 2.15 - (1 - u) * 3.45) * kunH * 0.088 * flex;
+            const tailWeight = 1 - u;
+            const flex = Math.pow(tailWeight, 1.55);
+            const swimWave = Math.sin(kunSwimPhase - tailWeight * 3.1) * kunH * 0.068 * flex;
+            const turnBend = bendFactor * tailWeight * tailWeight * kunH * 0.22;
             const sx = i * sw;
             const dx = -kunWFinal * 0.5 + i * dw;
             ctx.drawImage(
-              kunImg,
+              spriteSrc,
               sx,
               0,
-              sw + 0.9,
-              kunImg.naturalHeight,
+              sw + 1.2,
+              srcH,
               dx,
-              -kunH * 0.5 + waveY,
-              dw + 0.8,
+              -kunH * 0.5 + swimWave + turnBend,
+              dw + 1.0,
               kunH,
             );
           }
@@ -694,18 +829,18 @@ export function WorldHub({
           ctx.restore();
         }
 
-        // 高速多层次星夜流星雨（频繁单颗 + 周期性 3~5 颗浪漫流星群）
+        // 柔缓许愿级多层次星夜流星雨（每颗划过约 1.5~2.3 秒，优雅浪漫）
         shootTimer -= dt;
         if (shootTimer <= 0) {
-          shootTimer = 0.26 + Math.random() * 0.58;
+          shootTimer = 0.78 + Math.random() * 0.82;
           spawnShootingStar();
         }
         showerTimer -= dt;
         if (showerTimer <= 0) {
-          showerTimer = 2.6 + Math.random() * 2.0;
-          const burst = 3 + Math.floor(Math.random() * 3);
+          showerTimer = 4.2 + Math.random() * 2.4;
+          const burst = 2 + Math.floor(Math.random() * 2);
           for (let b = 0; b < burst; b += 1) {
-            spawnShootingStar(b < 2, (b - 1.5) * 105, b * 34);
+            spawnShootingStar(b === 0, (b - 0.5) * 130, b * 44);
           }
         }
 
@@ -818,7 +953,7 @@ export function WorldHub({
     frameId = window.requestAnimationFrame(animate);
     return () => {
       window.cancelAnimationFrame(frameId);
-      window.removeEventListener("resize", resize);
+      window.removeEventListener("resize", handleResize);
     };
   }, [isNight]);
 
