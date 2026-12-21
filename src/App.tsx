@@ -48,6 +48,7 @@ const HUB_PRELOAD_IMAGES = [
   "/images/hub/sky-day.webp",
   "/images/hub/sky-night.webp",
   "/images/hub/night-spirit-kun.webp?v=2",
+  "/images/hub/spirit-kun-pink.webp",
   "/images/hub/ferris-balloon.webp",
   "/images/hub/moon-day-sunring.webp",
   "/images/hub/moon-night-crescent.webp",

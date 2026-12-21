@@ -4,6 +4,7 @@ import {
   computeIslandCanvasWidth,
   createHiResCanvas,
   pickMipCanvas,
+  shouldRenderIslandFrame,
 } from "../utils/islandCanvas";
 
 type Point = { x: number; y: number };
@@ -1152,9 +1153,12 @@ function drawCoupleSwingScene(
     const pillW = Math.max(176, textW + 42);
     const pillH = 48;
 
-    c.shadowColor = nightBlend > 0.5 ? "rgba(18, 14, 48, 0.55)" : "rgba(184, 72, 120, 0.26)";
-    c.shadowBlur = 14;
-    c.shadowOffsetY = 4;
+    // 柔和底层偏移投影替代昂贵的 shadowBlur
+    c.fillStyle = nightBlend > 0.5 ? "rgba(18, 14, 48, 0.36)" : "rgba(184, 72, 120, 0.16)";
+    c.beginPath();
+    c.roundRect(-pillW / 2 + 2, -pillH / 2 + 5, pillW, pillH, 24);
+    c.fill();
+
     c.fillStyle = nightBlend > 0.5 ? "rgba(38, 30, 74, 0.96)" : "rgba(255, 255, 255, 0.98)";
     c.strokeStyle = nightBlend > 0.5 ? "#ffb4d6" : "#ff76a8";
     c.lineWidth = 3;
@@ -1163,8 +1167,6 @@ function drawCoupleSwingScene(
     c.fill();
     c.stroke();
 
-    c.shadowBlur = 0;
-    c.shadowOffsetY = 0;
     // 底部指向小冉的小三角气泡尖
     c.beginPath();
     c.moveTo(4, pillH / 2 - 2);
@@ -1263,7 +1265,7 @@ function animateMoonIsland(
     currentBasePx = SIZE * scale;
     c.setTransform(scale, 0, 0, scale, PAD_X * scale, PAD_TOP * scale);
     c.imageSmoothingEnabled = true;
-    c.imageSmoothingQuality = "high";
+    c.imageSmoothingQuality = "medium";
   };
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
@@ -1431,7 +1433,7 @@ function animateMoonIsland(
     if (Math.abs(appliedVisualScale - visualScale) > 0.02) {
       resize();
     }
-    if (now - last < (focused ? 14 : 40)) return;
+    if (!shouldRenderIslandFrame(now, last, focused, 2)) return;
     const elapsed = (now - last) / 1000;
     const dt = Math.min(elapsed, 0.05);
     last = now;

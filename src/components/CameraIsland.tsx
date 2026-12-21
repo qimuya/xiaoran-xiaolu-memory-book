@@ -4,6 +4,7 @@ import {
   computeIslandCanvasWidth,
   createHiResCanvas,
   pickMipCanvas,
+  shouldRenderIslandFrame,
 } from "../utils/islandCanvas";
 
 type Point = { x: number; y: number };
@@ -937,7 +938,7 @@ function animateCameraIsland(
     currentBasePx = SIZE * scale;
     c.setTransform(scale, 0, 0, scale, PAD_X * scale, PAD_TOP * scale);
     c.imageSmoothingEnabled = true;
-    c.imageSmoothingQuality = "high";
+    c.imageSmoothingQuality = "medium";
   };
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
@@ -1054,7 +1055,7 @@ function animateCameraIsland(
     if (Math.abs(appliedVisualScale - visualScale) > 0.02) {
       resize();
     }
-    if (now - last < (focused ? 14 : 40)) return;
+    if (!shouldRenderIslandFrame(now, last, focused, 4)) return;
     const elapsed = (now - last) / 1000;
     const dt = Math.min(elapsed, 0.05);
     last = now;

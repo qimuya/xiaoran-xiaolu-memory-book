@@ -102,28 +102,26 @@ interface CursorRipple {
   maxLife: number;
 }
 
-interface DayCloudWisp {
+interface DayBokehOrb {
   x: number;
   y: number;
-  w: number;
-  h: number;
-  speed: number;
+  r: number;
+  vx: number;
+  vy: number;
+  phase: number;
   alpha: number;
+  spriteIdx: number;
 }
 
-interface DayPaperPlane {
-  active: boolean;
-  progress: number;
-  duration: number;
-  cooldown: number;
-  startX: number;
-  startY: number;
-  endX: number;
-  endY: number;
-  loopCenterX: number;
-  loopCenterY: number;
-  loopR: number;
-  trail: Array<{ x: number; y: number; alpha: number }>;
+interface DaySoapBubble {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  phase: number;
+  alpha: number;
+  poppedCooldown: number;
 }
 
 function getDefaultIndex(id: IslandId): number {
@@ -220,6 +218,7 @@ export function WorldHub({
   const wheelLockRef = useRef(0);
   const hoveredSlotRef = useRef<number | null>(null);
   const switchPulseRef = useRef(0);
+  const enteringRef = useRef(false);
 
   const [activeIndex, setActiveIndex] = useState(() =>
     getDefaultIndex(activeIslandId),
@@ -228,6 +227,10 @@ export function WorldHub({
     island: IslandConfig;
     action: EntryActionType;
   } | null>(null);
+
+  useEffect(() => {
+    enteringRef.current = Boolean(enteringState);
+  }, [enteringState]);
   const [isPlayingMusic, setIsPlayingMusic] = useState(false);
   const [viewport, setViewport] = useState(() => ({
     w: typeof window !== "undefined" ? window.innerWidth : 1440,
@@ -397,12 +400,13 @@ export function WorldHub({
 
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // 全屏背景与光标特效采用 1.25× 上限：视觉同样丝滑细腻，但 2K 屏每帧像素带宽直降 50%+
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.25);
 
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
@@ -418,6 +422,116 @@ export function WorldHub({
       }
     };
     resize();
+
+    // 预渲染微型离屏柔光核、物理折射七彩肥皂泡泡、3 款带 V 形缺口的水彩樱花瓣、柔和暖阳散景光斑贴图
+    // 初始化一次完成，主循环全 `drawImage` 零临时渐变开销，丝滑 60fps！
+    const starHeadSprite = document.createElement("canvas");
+    starHeadSprite.width = 48;
+    starHeadSprite.height = 48;
+    const shCtx = starHeadSprite.getContext("2d");
+    if (shCtx) {
+      const hg = shCtx.createRadialGradient(24, 24, 0, 24, 24, 24);
+      hg.addColorStop(0, "rgba(255, 255, 255, 0.95)");
+      hg.addColorStop(0.42, "rgba(186, 228, 255, 0.5)");
+      hg.addColorStop(1, "rgba(186, 228, 255, 0)");
+      shCtx.fillStyle = hg;
+      shCtx.fillRect(0, 0, 48, 48);
+    }
+
+    // 高精透明七彩薄膜折射泡泡精灵（128×128，中心通透、边缘七彩菲涅尔光膜 + 月牙高光）
+    const bubbleSprite = document.createElement("canvas");
+    bubbleSprite.width = 128;
+    bubbleSprite.height = 128;
+    const bCtx = bubbleSprite.getContext("2d");
+    if (bCtx) {
+      const imgData = bCtx.createImageData(128, 128);
+      const data = imgData.data;
+      const c = 63.5;
+      const maxR = 61.5;
+      for (let py = 0; py < 128; py += 1) {
+        const ny = (py - c) / maxR;
+        for (let px = 0; px < 128; px += 1) {
+          const nx = (px - c) / maxR;
+          const r = Math.hypot(nx, ny);
+          if (r > 1) continue;
+          const ang = Math.atan2(ny, nx);
+          const rim = Math.pow(r, 3.1);
+          const edgeSoft = Math.min(1, (1 - r) * 14);
+          let rr = 216 + 39 * Math.cos(ang * 2 + 0.4);
+          let gg = 220 + 35 * Math.cos(ang * 2 + 2.5);
+          let bb = 236 + 19 * Math.cos(ang * 2 + 4.4);
+          let aa = (0.045 + 0.56 * rim) * edgeSoft;
+
+          const hl1 = Math.exp(
+            -(Math.pow((nx + 0.38) / 0.22, 2) + Math.pow((ny + 0.4) / 0.14, 2)),
+          );
+          const hl2 =
+            Math.exp(-(Math.pow((nx - 0.36) / 0.24, 2) + Math.pow((ny - 0.38) / 0.16, 2))) * 0.44;
+          const hl = Math.min(1, hl1 * 0.92 + hl2 * 0.6);
+          rr = rr * (1 - hl) + 255 * hl;
+          gg = gg * (1 - hl) + 255 * hl;
+          bb = bb * (1 - hl) + 255 * hl;
+          aa = Math.min(1, aa + hl * 0.86);
+
+          const idx = (py * 128 + px) * 4;
+          data[idx] = Math.min(255, Math.round(rr));
+          data[idx + 1] = Math.min(255, Math.round(gg));
+          data[idx + 2] = Math.min(255, Math.round(bb));
+          data[idx + 3] = Math.min(255, Math.round(aa * 255));
+        }
+      }
+      bCtx.putImageData(imgData, 0, 0);
+    }
+
+    // 3 款带 V 形花瓣缺口的精致水彩樱花瓣离屏精灵
+    const sakuraSprites = [
+      { outer: "rgba(255, 186, 218, 0.9)", inner: "rgba(255, 246, 250, 0.72)" },
+      { outer: "rgba(255, 210, 232, 0.9)", inner: "rgba(255, 252, 255, 0.78)" },
+      { outer: "rgba(255, 174, 206, 0.88)", inner: "rgba(255, 238, 245, 0.68)" },
+    ].map(({ outer, inner }) => {
+      const s = 48;
+      const off = document.createElement("canvas");
+      off.width = s;
+      off.height = s;
+      const pctx = off.getContext("2d");
+      if (pctx) {
+        pctx.translate(s / 2, s / 2);
+        const drawPetal = (sc: number, col: string) => {
+          pctx.fillStyle = col;
+          pctx.beginPath();
+          pctx.moveTo(0, 14 * sc);
+          pctx.bezierCurveTo(-15 * sc, 7 * sc, -16 * sc, -12 * sc, -5 * sc, -15 * sc);
+          pctx.quadraticCurveTo(-1 * sc, -15 * sc, 0, -9 * sc);
+          pctx.quadraticCurveTo(1 * sc, -15 * sc, 5 * sc, -15 * sc);
+          pctx.bezierCurveTo(16 * sc, -12 * sc, 15 * sc, 7 * sc, 0, 14 * sc);
+          pctx.closePath();
+          pctx.fill();
+        };
+        drawPetal(1.0, outer);
+        drawPetal(0.62, inner);
+      }
+      return off;
+    });
+
+    // 2 款新海诚式暖阳空气散景圆斑（Bokeh）离屏精灵
+    const bokehSprites = [
+      ["rgba(255, 248, 216, 0.75)", "rgba(255, 236, 200, 0.25)", "rgba(255, 236, 200, 0)"],
+      ["rgba(255, 224, 238, 0.7)", "rgba(255, 214, 232, 0.22)", "rgba(255, 214, 232, 0)"],
+    ].map(([c0, c1, c2]) => {
+      const off = document.createElement("canvas");
+      off.width = 96;
+      off.height = 96;
+      const kctx = off.getContext("2d");
+      if (kctx) {
+        const g = kctx.createRadialGradient(48, 48, 8, 48, 48, 46);
+        g.addColorStop(0, c0);
+        g.addColorStop(0.62, c1);
+        g.addColorStop(1, c2);
+        kctx.fillStyle = g;
+        kctx.fillRect(0, 0, 96, 96);
+      }
+      return off;
+    });
 
     // 全局昼夜鼠标滑动特效状态（丝滑柔光拖尾 + 樱花爱心/星芒星泡 + 点击柔光涟漪）
     const cursorTrail: CursorTrailPoint[] = [];
@@ -533,46 +647,34 @@ export function WorldHub({
     window.addEventListener("pointerdown", onGlobalPointerDown, { passive: true });
     window.addEventListener("pointerleave", onGlobalPointerLeave);
 
-    // ☀️ 白天（晴空晚霞）专属天空动态状态：
-    // 1) 远空柔和半透明云丝
-    const dayClouds: DayCloudWisp[] = Array.from({ length: 5 }, (_, i) => ({
-      x: (i / 5) * width + Math.random() * 140,
-      y: height * (0.14 + i * 0.145) + (Math.random() - 0.5) * 32,
-      w: 220 + Math.random() * 220,
-      h: 34 + Math.random() * 24,
-      speed: 7 + Math.random() * 9,
-      alpha: 0.14 + Math.random() * 0.12,
+    // ☀️ 白天（晴空晚霞）精致治愈动态状态（无粗糙简笔、无彩虹）：
+    // 1) 柔和暖阳空气散景圆斑（Bokeh）
+    const dayBokehs: DayBokehOrb[] = Array.from({ length: 10 }, (_, i) => ({
+      x: (0.08 + (i / 10) * 0.84 + (Math.random() - 0.5) * 0.08) * width,
+      y: (0.1 + Math.random() * 0.68) * height,
+      r: 22 + Math.random() * 34,
+      vx: 4 + Math.random() * 6,
+      vy: (Math.random() - 0.5) * 5,
+      phase: Math.random() * Math.PI * 2,
+      alpha: 0.16 + Math.random() * 0.14,
+      spriteIdx: i % bokehSprites.length,
     }));
 
-    // 2) 结伴飞跃晴空的白羽云雀小鸟群（4 只优雅阵型，左右交替沿大弧线掠过岛屿后方）
-    let birdFlockProgress = 0.22;
-    let birdFlockDir: 1 | -1 = 1;
-    let birdFlockStartY = 0.24;
-    let birdFlockEndY = 0.38;
-    let birdFlockArc = -0.1;
-    let birdFlockCooldown = 0;
-    const BIRD_OFFSETS = [
-      { dx: 0, dy: 0, scale: 1.0, phase: 0 },
-      { dx: -36, dy: -16, scale: 0.88, phase: 1.1 },
-      { dx: -44, dy: 18, scale: 0.84, phase: 2.3 },
-      { dx: -78, dy: 4, scale: 0.74, phase: 3.4 },
-    ];
-
-    // 3) 远空彩蛋：优雅翻筋斗的迷你纸飞机
-    const dayPlane: DayPaperPlane = {
-      active: false,
-      progress: 0,
-      duration: 9.5,
-      cooldown: 4.5,
-      startX: -80,
-      startY: height * 0.62,
-      endX: width + 90,
-      endY: height * 0.24,
-      loopCenterX: width * 0.52,
-      loopCenterY: height * 0.32,
-      loopR: 62,
-      trail: [],
-    };
+    // 2) 可互动物理折射透明七彩肥皂泡泡（缓缓浮升、鼠标滑过轻推避让、轻触“啵”地化作细碎星点！）
+    const bubbleCount = width < 768 ? 7 : 12;
+    const spawnSoapBubble = (randomY: boolean): DaySoapBubble => ({
+      x: (0.06 + Math.random() * 0.88) * width,
+      y: randomY ? (0.12 + Math.random() * 0.84) * height : height + 30 + Math.random() * 90,
+      vx: (Math.random() - 0.5) * 14,
+      vy: -(16 + Math.random() * 18),
+      r: 16 + Math.random() * 24,
+      phase: Math.random() * Math.PI * 2,
+      alpha: 0.64 + Math.random() * 0.28,
+      poppedCooldown: 0,
+    });
+    const dayBubbles: DaySoapBubble[] = Array.from({ length: bubbleCount }, () =>
+      spawnSoapBubble(true),
+    );
 
     const pCount = width < 768 ? 38 : Math.round(62 * Math.min(1.6, width / 1440));
     const particles: SkyParticle[] = Array.from({ length: pCount }, (_, idx) => ({
@@ -594,28 +696,47 @@ export function WorldHub({
     let showerTimer = 4.5;
     let kunSparkTimer = 0;
 
-    // 预加载星夜专属透明水波光纱星鲲（精修版 1：清透冰蓝焦散丝纱）
-    // 预缩放离屏缓存，彻底消除 2K 高分屏下每帧切图重采样带来的卡顿感
-    const kunImg = new Image();
-    kunImg.decoding = "async";
-    let kunSprite: HTMLCanvasElement | null = null;
-    const rebuildKunSprite = () => {
-      if (!kunImg.complete || kunImg.naturalWidth <= 0) return;
-      const targetW = Math.round(Math.max(280, Math.min(width * 0.245, 520)) * 1.15 * dpr);
-      const targetH = Math.round(targetW * (kunImg.naturalHeight / kunImg.naturalWidth));
-      if (kunSprite && Math.abs(kunSprite.width - targetW) < 24) return;
+    // 预加载昼夜双生情侣鲲：冰蓝「小芦鲲」（领游） + 星云樱粉「小冉鲲」（灵动伴游）
+    // 均预缩放为精准离屏缓存，确保双鲲全屏伴游依然 60fps 零卡顿
+    const kunBlueImg = new Image();
+    kunBlueImg.decoding = "async";
+    const kunPinkImg = new Image();
+    kunPinkImg.decoding = "async";
+
+    let kunBlueSprite: HTMLCanvasElement | null = null;
+    let kunPinkSprite: HTMLCanvasElement | null = null;
+
+    const buildScaledSprite = (img: HTMLImageElement, targetW: number) => {
+      const targetH = Math.round(targetW * (img.naturalHeight / img.naturalWidth));
       const off = document.createElement("canvas");
       off.width = targetW;
       off.height = targetH;
       const octx = off.getContext("2d");
-      if (!octx) return;
+      if (!octx) return null;
       octx.imageSmoothingEnabled = true;
       octx.imageSmoothingQuality = "high";
-      octx.drawImage(kunImg, 0, 0, targetW, targetH);
-      kunSprite = off;
+      octx.drawImage(img, 0, 0, targetW, targetH);
+      return off;
     };
-    kunImg.onload = rebuildKunSprite;
-    kunImg.src = "/images/hub/night-spirit-kun.webp?v=2";
+
+    const rebuildKunSprite = () => {
+      const baseTarget = Math.round(Math.max(260, Math.min(width * 0.235, 490)) * 1.12 * dpr);
+      if (kunBlueImg.complete && kunBlueImg.naturalWidth > 0) {
+        if (!kunBlueSprite || Math.abs(kunBlueSprite.width - baseTarget) >= 24) {
+          kunBlueSprite = buildScaledSprite(kunBlueImg, baseTarget);
+        }
+      }
+      const pinkTarget = Math.round(baseTarget * 0.84);
+      if (kunPinkImg.complete && kunPinkImg.naturalWidth > 0) {
+        if (!kunPinkSprite || Math.abs(kunPinkSprite.width - pinkTarget) >= 24) {
+          kunPinkSprite = buildScaledSprite(kunPinkImg, pinkTarget);
+        }
+      }
+    };
+    kunBlueImg.onload = rebuildKunSprite;
+    kunPinkImg.onload = rebuildKunSprite;
+    kunBlueImg.src = "/images/hub/night-spirit-kun.webp?v=2";
+    kunPinkImg.src = "/images/hub/spirit-kun-pink.webp";
 
     // 6 条覆盖全屏星海的三次贝塞尔广角大航道（上/中/下、左→右与右→左交替自由漫游）
     interface KunRoute {
@@ -643,10 +764,12 @@ export function WorldHub({
     ];
 
     let kunRouteIdx = 0;
-    let kunProgress = 0.22; // 切换星夜瞬间就能看到它优雅游在左上方星海，随后自然下潜穿行全屏！
+    let kunProgress = 0.26; // 一进入舞台即可看到冰蓝与樱粉双鲲优雅结伴游过星海/云海！
     let kunSwimPhase = 0;
-    let smoothHeading = 0;
-    let smoothCurvature = 0;
+    let smoothHeadingBlue = 0;
+    let smoothCurvBlue = 0;
+    let smoothHeadingPink = 0;
+    let smoothCurvPink = 0;
     let kunInitialized = false;
 
     const meteorPalettes = [
@@ -701,6 +824,11 @@ export function WorldHub({
 
     const animate = (now: number) => {
       frameId = window.requestAnimationFrame(animate);
+      // 切到后台标签页或正在播放登岛剧场动画时，暂停背景空转把 100% GPU 留给前台
+      if (document.hidden || enteringRef.current) {
+        lastTime = now;
+        return;
+      }
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
       const elapsed = (now - startedAt) / 1000;
@@ -848,24 +976,23 @@ export function WorldHub({
       ctx.restore();
 
       // 2. 星夜专属彩蛋：全屏立体贝塞尔航道 60fps 丝滑漫游的透明水波光纱星鲲 + 柔缓许愿流星雨
-      if (isNight) {
+      // 2. 昼夜双生情侣鲲（冰蓝小芦鲲 + 星云樱粉小冉鲲）：全屏 6 条贝塞尔大航道成双伴游！
+      {
         const route = KUN_ROUTES[kunRouteIdx];
-        // 柔和摆尾推进 + 滑翔韵律（摆尾时微幅加速，展开时顺滑滑翔）
         kunSwimPhase += dt * 1.95;
         const glideRhythm = 1 + 0.1 * Math.sin(kunSwimPhase);
         kunProgress += (dt / route.duration) * glideRhythm;
 
-        if (kunProgress >= 1) {
-          kunProgress = 0;
+        // 等后方伴游的小冉鲲也完全游出屏幕（> 1.12）再切换下一条全屏航道
+        if (kunProgress >= 1.12) {
+          kunProgress = -0.04;
           kunInitialized = false;
-          // 游出屏幕后切换到另一条不同方向的优雅全屏航道
           const candidates = KUN_ROUTES.map((_, idx) => idx).filter((idx) => idx !== kunRouteIdx);
           kunRouteIdx = candidates[Math.floor(Math.random() * candidates.length)];
         }
 
         const activeRoute = KUN_ROUTES[kunRouteIdx];
-        const t = Math.max(0, Math.min(1, kunProgress));
-        const mt = 1 - t;
+        const facingLeft = activeRoute.p3[0] < activeRoute.p0[0];
         const x0 = activeRoute.p0[0] * width;
         const y0 = activeRoute.p0[1] * height;
         const x1 = activeRoute.p1[0] * width;
@@ -875,93 +1002,169 @@ export function WorldHub({
         const x3 = activeRoute.p3[0] * width;
         const y3 = activeRoute.p3[1] * height;
 
-        // 三次贝塞尔精确解析位置、一阶切线速度、二阶曲率（彻底消除帧差分抖动）
-        const whaleX =
-          mt * mt * mt * x0 +
-          3 * mt * mt * t * x1 +
-          3 * mt * t * t * x2 +
-          t * t * t * x3;
-        const whaleY =
-          mt * mt * mt * y0 +
-          3 * mt * mt * t * y1 +
-          3 * mt * t * t * y2 +
-          t * t * t * y3;
+        const evalBezier = (rawT: number) => {
+          const t = Math.max(0, Math.min(1, rawT));
+          const mt = 1 - t;
+          const bx =
+            mt * mt * mt * x0 +
+            3 * mt * mt * t * x1 +
+            3 * mt * t * t * x2 +
+            t * t * t * x3;
+          const by =
+            mt * mt * mt * y0 +
+            3 * mt * mt * t * y1 +
+            3 * mt * t * t * y2 +
+            t * t * t * y3;
+          const dxdt =
+            3 * mt * mt * (x1 - x0) +
+            6 * mt * t * (x2 - x1) +
+            3 * t * t * (x3 - x2);
+          const dydt =
+            3 * mt * mt * (y1 - y0) +
+            6 * mt * t * (y2 - y1) +
+            3 * t * t * (y3 - y2);
+          const d2x = 6 * mt * (x2 - 2 * x1 + x0) + 6 * t * (x3 - 2 * x2 + x1);
+          const d2y = 6 * mt * (y2 - 2 * y1 + y0) + 6 * t * (y3 - 2 * y2 + y1);
+          const speedSq = dxdt * dxdt + dydt * dydt + 1e-4;
+          return {
+            t,
+            x: bx,
+            y: by,
+            heading: Math.atan2(dydt, dxdt),
+            curvature: ((dxdt * d2y - dydt * d2x) / Math.pow(speedSq, 1.5)) * width,
+          };
+        };
 
-        const dxdt =
-          3 * mt * mt * (x1 - x0) +
-          6 * mt * t * (x2 - x1) +
-          3 * t * t * (x3 - x2);
-        const dydt =
-          3 * mt * mt * (y1 - y0) +
-          6 * mt * t * (y2 - y1) +
-          3 * t * t * (y3 - y2);
-        const d2x = 6 * mt * (x2 - 2 * x1 + x0) + 6 * t * (x3 - 2 * x2 + x1);
-        const d2y = 6 * mt * (y2 - 2 * y1 + y0) + 6 * t * (y3 - 2 * y2 + y1);
-
-        const rawHeading = Math.atan2(dydt, dxdt);
-        const speedSq = dxdt * dxdt + dydt * dydt + 1e-4;
-        const rawCurvature = ((dxdt * d2y - dydt * d2x) / Math.pow(speedSq, 1.5)) * width;
+        const bluePose = evalBezier(kunProgress);
+        // 樱粉小冉鲲温柔紧随在冰蓝小芦鲲后方（滞后 0.082 航程 + 轻柔上下伴游波浪错位）
+        const pinkRawT = kunProgress - 0.082;
+        const pinkPose = evalBezier(pinkRawT);
+        const companionWaveY =
+          height * 0.052 + Math.sin(kunSwimPhase * 0.68 + 0.8) * height * 0.036;
+        pinkPose.y += companionWaveY;
 
         if (!kunInitialized) {
-          smoothHeading = rawHeading;
-          smoothCurvature = rawCurvature;
+          smoothHeadingBlue = bluePose.heading;
+          smoothCurvBlue = bluePose.curvature;
+          smoothHeadingPink = pinkPose.heading;
+          smoothCurvPink = pinkPose.curvature;
           kunInitialized = true;
         } else {
-          let hDiff = rawHeading - smoothHeading;
-          while (hDiff > Math.PI) hDiff -= Math.PI * 2;
-          while (hDiff < -Math.PI) hDiff += Math.PI * 2;
-          smoothHeading += hDiff * Math.min(1, dt * 6.5);
-          smoothCurvature += (rawCurvature - smoothCurvature) * Math.min(1, dt * 4.5);
+          const blendAngle = (curr: number, target: number) => {
+            let diff = target - curr;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            return curr + diff * Math.min(1, dt * 6.5);
+          };
+          smoothHeadingBlue = blendAngle(smoothHeadingBlue, bluePose.heading);
+          smoothCurvBlue += (bluePose.curvature - smoothCurvBlue) * Math.min(1, dt * 4.5);
+          smoothHeadingPink = blendAngle(smoothHeadingPink, pinkPose.heading);
+          smoothCurvPink += (pinkPose.curvature - smoothCurvPink) * Math.min(1, dt * 4.5);
         }
 
-        const facingLeft = activeRoute.p3[0] < activeRoute.p0[0];
-        const baseKunW = Math.max(260, Math.min(width * 0.235, 490));
-        const kunWFinal = baseKunW * activeRoute.scale;
+        const baseKunW = Math.max(245, Math.min(width * 0.22, 460)) * activeRoute.scale;
         const aspect =
-          kunImg.complete && kunImg.naturalWidth > 0
-            ? kunImg.naturalHeight / kunImg.naturalWidth
+          kunBlueImg.complete && kunBlueImg.naturalWidth > 0
+            ? kunBlueImg.naturalHeight / kunBlueImg.naturalWidth
             : 0.45;
-        const kunH = kunWFinal * aspect;
+        const dayAlphaScale = isNight ? 1.0 : 0.88;
 
-        // 实时计算鱼尾尖端的真实世界坐标，让星泡与星尘精准从摆动的尾翼轻盈飘出
-        const dirX = Math.cos(smoothHeading);
-        const dirY = Math.sin(smoothHeading);
-        const perpX = -dirY;
-        const perpY = dirX;
-        const tailLocalY =
-          (Math.sin(kunSwimPhase - 3.1) * kunH * 0.068 +
-            Math.max(-1.4, Math.min(1.4, smoothCurvature)) *
-              (facingLeft ? -1 : 1) *
-              kunH *
-              0.22) *
-          (facingLeft ? -1 : 1);
-        const tailWorldX = whaleX - dirX * (kunWFinal * 0.42) + perpX * tailLocalY;
-        const tailWorldY = whaleY - dirY * (kunWFinal * 0.42) + perpY * tailLocalY;
+        const drawOneKun = (
+          spriteSrc: HTMLCanvasElement | HTMLImageElement | null,
+          poseX: number,
+          poseY: number,
+          heading: number,
+          curv: number,
+          rawT: number,
+          kunW: number,
+          phaseOffset: number,
+          isPink: boolean,
+        ) => {
+          if (!spriteSrc || rawT <= -0.02 || rawT >= 1.02) return;
+          const srcW =
+            spriteSrc instanceof HTMLCanvasElement ? spriteSrc.width : spriteSrc.naturalWidth;
+          const srcH =
+            spriteSrc instanceof HTMLCanvasElement ? spriteSrc.height : spriteSrc.naturalHeight;
+          const kunH = kunW * aspect;
+          const tClamped = Math.max(0, Math.min(1, rawT));
+          const edgeFade = Math.min(1, tClamped * 7, (1 - tClamped) * 7);
+          const bendFactor = Math.max(-1.4, Math.min(1.4, curv)) * (facingLeft ? -1 : 1);
 
+          // 鱼尾尖实时坐标，偶发飘散冰蓝/樱粉微光星泡
+          if (kunSparkTimer <= 0 && kunSparks.length < 34 && Math.random() < (isPink ? 0.55 : 0.65)) {
+            const dirX = Math.cos(heading);
+            const dirY = Math.sin(heading);
+            const perpX = -dirY;
+            const perpY = dirX;
+            const tailWorldX = poseX - dirX * (kunW * 0.42);
+            const tailWorldY = poseY - dirY * (kunW * 0.42);
+            const jitter = (Math.random() - 0.5) * kunH * 0.28;
+            const isBubble = Math.random() < 0.46;
+            kunSparks.push({
+              x: tailWorldX + perpX * jitter,
+              y: tailWorldY + perpY * jitter,
+              vx: -dirX * (15 + Math.random() * 24) + (Math.random() - 0.5) * 9,
+              vy:
+                -dirY * (12 + Math.random() * 20) +
+                (isBubble ? -12 - Math.random() * 14 : (Math.random() - 0.5) * 9),
+              size: isBubble ? 2.1 + Math.random() * 3.1 : 1.7 + Math.random() * 2.6,
+              life: 0,
+              maxLife: 1.45 + Math.random() * 1.25,
+              kind: isBubble ? "bubble" : "spark",
+              color: isPink
+                ? Math.random() < 0.65
+                  ? "#ffc2e2"
+                  : "#fff4d2"
+                : Math.random() < 0.65
+                  ? "#9be6ff"
+                  : "#d8c2ff",
+            });
+          }
+
+          ctx.save();
+          ctx.translate(poseX, poseY);
+          ctx.rotate(heading);
+          if (facingLeft) {
+            ctx.scale(1, -1); // 向左游时保持鱼背始终优雅朝上
+          }
+
+          const slices = 14;
+          const sw = srcW / slices;
+          const dw = kunW / slices;
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "medium";
+          ctx.globalAlpha = activeRoute.alpha * dayAlphaScale * edgeFade;
+
+          for (let i = 0; i < slices; i += 1) {
+            const u = i / (slices - 1);
+            const tailWeight = 1 - u;
+            const flex = Math.pow(tailWeight, 1.55);
+            const swimWave =
+              Math.sin(kunSwimPhase + phaseOffset - tailWeight * 3.1) * kunH * 0.068 * flex;
+            const turnBend = bendFactor * tailWeight * tailWeight * kunH * 0.22;
+            const sx = i * sw;
+            const dx = -kunW * 0.5 + i * dw;
+            ctx.drawImage(
+              spriteSrc,
+              sx,
+              0,
+              sw + 1.2,
+              srcH,
+              dx,
+              -kunH * 0.5 + swimWave + turnBend,
+              dw + 1.0,
+              kunH,
+            );
+          }
+
+          ctx.restore();
+        };
+
+        // 统一节流尾迹生成计时器
         kunSparkTimer -= dt;
-        if (kunSparkTimer <= 0 && kunSparks.length < 36) {
-          kunSparkTimer = 0.085;
-          const isBubble = Math.random() < 0.45;
-          const jitter = (Math.random() - 0.5) * kunH * 0.28;
-          kunSparks.push({
-            x: tailWorldX + perpX * jitter,
-            y: tailWorldY + perpY * jitter,
-            vx: -dirX * (16 + Math.random() * 26) + (Math.random() - 0.5) * 10,
-            vy: -dirY * (14 + Math.random() * 22) + (isBubble ? -12 - Math.random() * 14 : (Math.random() - 0.5) * 10),
-            size: isBubble ? 2.2 + Math.random() * 3.4 : 1.7 + Math.random() * 2.8,
-            life: 0,
-            maxLife: 1.5 + Math.random() * 1.3,
-            kind: isBubble ? "bubble" : "spark",
-            color:
-              Math.random() < 0.58
-                ? "#9be6ff"
-                : Math.random() < 0.82
-                  ? "#d8c2ff"
-                  : "#fff7dc",
-          });
-        }
+        const shouldEmitSpark = kunSparkTimer <= 0;
 
-        // 绘制星鲲尾迹星泡与星河碎光
+        // 先绘制双鲲尾迹星泡与碎光
         for (let i = kunSparks.length - 1; i >= 0; i -= 1) {
           const sp = kunSparks[i];
           sp.life += dt;
@@ -974,14 +1177,14 @@ export function WorldHub({
           const p = sp.life / sp.maxLife;
           const fade = Math.sin(p * Math.PI);
           ctx.save();
-          ctx.globalAlpha = fade * (sp.kind === "bubble" ? 0.55 : 0.82) * activeRoute.alpha;
+          ctx.globalAlpha = fade * (sp.kind === "bubble" ? 0.52 : 0.78) * activeRoute.alpha;
           if (sp.kind === "bubble") {
             ctx.strokeStyle = sp.color;
             ctx.lineWidth = 1.2;
             ctx.beginPath();
             ctx.arc(sp.x, sp.y, sp.size * (0.82 + p * 0.38), 0, Math.PI * 2);
             ctx.stroke();
-            ctx.fillStyle = "rgba(255, 255, 255, 0.68)";
+            ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
             ctx.beginPath();
             ctx.arc(sp.x - sp.size * 0.28, sp.y - sp.size * 0.28, sp.size * 0.24, 0, Math.PI * 2);
             ctx.fill();
@@ -1000,54 +1203,42 @@ export function WorldHub({
           ctx.restore();
         }
 
-        // 绘制 16 段高速平滑弯身游动的透明水波光纱星鲲（使用预缩放离屏缓存，60fps 零卡顿）
-        const spriteSrc = kunSprite || (kunImg.complete && kunImg.naturalWidth > 0 ? kunImg : null);
-        if (spriteSrc) {
-          const srcW = spriteSrc instanceof HTMLCanvasElement ? spriteSrc.width : spriteSrc.naturalWidth;
-          const srcH = spriteSrc instanceof HTMLCanvasElement ? spriteSrc.height : spriteSrc.naturalHeight;
-          const edgeFade = Math.min(1, t * 7, (1 - t) * 7);
-          // 曲率弯身系数：拐弯时脊椎顺着弯道弧线自然弯曲，游姿舒展柔美
-          const bendFactor = Math.max(-1.4, Math.min(1.4, smoothCurvature)) * (facingLeft ? -1 : 1);
+        // 绘制樱粉小冉鲲（伴游）与冰蓝小芦鲲（领游）
+        const pinkSrc =
+          kunPinkSprite || (kunPinkImg.complete && kunPinkImg.naturalWidth > 0 ? kunPinkImg : null);
+        const blueSrc =
+          kunBlueSprite || (kunBlueImg.complete && kunBlueImg.naturalWidth > 0 ? kunBlueImg : null);
 
-          ctx.save();
-          ctx.translate(whaleX, whaleY);
-          ctx.rotate(smoothHeading);
-          if (facingLeft) {
-            ctx.scale(1, -1); // 向左游时保持鱼背始终优雅朝上
-          }
+        drawOneKun(
+          pinkSrc,
+          pinkPose.x,
+          pinkPose.y,
+          smoothHeadingPink,
+          smoothCurvPink,
+          pinkRawT,
+          baseKunW * 0.82,
+          1.4,
+          true,
+        );
+        drawOneKun(
+          blueSrc,
+          bluePose.x,
+          bluePose.y,
+          smoothHeadingBlue,
+          smoothCurvBlue,
+          kunProgress,
+          baseKunW,
+          0,
+          false,
+        );
 
-          const slices = 16;
-          const sw = srcW / slices;
-          const dw = kunWFinal / slices;
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = "medium";
-          ctx.globalAlpha = activeRoute.alpha * edgeFade;
-
-          for (let i = 0; i < slices; i += 1) {
-            const u = i / (slices - 1); // 0 = 燕尾尖, 1 = 鲲首
-            const tailWeight = 1 - u;
-            const flex = Math.pow(tailWeight, 1.55);
-            const swimWave = Math.sin(kunSwimPhase - tailWeight * 3.1) * kunH * 0.068 * flex;
-            const turnBend = bendFactor * tailWeight * tailWeight * kunH * 0.22;
-            const sx = i * sw;
-            const dx = -kunWFinal * 0.5 + i * dw;
-            ctx.drawImage(
-              spriteSrc,
-              sx,
-              0,
-              sw + 1.2,
-              srcH,
-              dx,
-              -kunH * 0.5 + swimWave + turnBend,
-              dw + 1.0,
-              kunH,
-            );
-          }
-
-          ctx.restore();
+        if (shouldEmitSpark) {
+          kunSparkTimer = 0.095;
         }
+      }
 
-        // 柔缓许愿级多层次星夜流星雨（每颗划过约 1.5~2.3 秒，优雅浪漫）
+      // 2b. 星夜专属：柔缓许愿级多层次流星雨 / 白昼专属：暖阳散景光斑 + 可互动物理折射七彩泡泡（无彩虹、无简笔）
+      if (isNight) {
         shootTimer -= dt;
         if (shootTimer <= 0) {
           shootTimer = 0.78 + Math.random() * 0.82;
@@ -1082,7 +1273,6 @@ export function WorldHub({
 
           ctx.save();
           ctx.lineCap = "round";
-          // 外层彩色流光彗尾
           if (s.tier === "hero") {
             const outerGrad = ctx.createLinearGradient(s.x, s.y, tx, ty);
             outerGrad.addColorStop(0, `rgba(${s.glowTint}, ${0.58 * fade})`);
@@ -1096,7 +1286,6 @@ export function WorldHub({
             ctx.stroke();
           }
 
-          // 内核锋利冰白彗尾
           const coreGrad = ctx.createLinearGradient(s.x, s.y, tx, ty);
           coreGrad.addColorStop(0, `rgba(255, 255, 255, ${0.98 * fade})`);
           coreGrad.addColorStop(0.32, `rgba(${s.tint}, ${0.72 * fade})`);
@@ -1108,16 +1297,9 @@ export function WorldHub({
           ctx.lineTo(tx, ty);
           ctx.stroke();
 
-          // 主流星头部璀璨十字星芒 + 柔光核
           if (s.tier === "hero") {
-            const headGlow = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 13);
-            headGlow.addColorStop(0, `rgba(255, 255, 255, ${0.95 * fade})`);
-            headGlow.addColorStop(0.4, `rgba(${s.glowTint}, ${0.55 * fade})`);
-            headGlow.addColorStop(1, `rgba(${s.glowTint}, 0)`);
-            ctx.fillStyle = headGlow;
-            ctx.beginPath();
-            ctx.arc(s.x, s.y, 13, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.globalAlpha = fade;
+            ctx.drawImage(starHeadSprite, s.x - 13, s.y - 13, 26, 26);
 
             const sr = 5.5 + 3.5 * fade;
             ctx.fillStyle = `rgba(255, 255, 255, ${0.95 * fade})`;
@@ -1132,197 +1314,94 @@ export function WorldHub({
           ctx.restore();
         }
       } else {
-        // ☀️ 白天（晴空晚霞）专属吉卜力/新海诚治愈天空动态：
-        // 2a) 呼吸感丁达尔暖金光柱（自右上天际柔和斜洒，横向羽化零硬边）
+        // ☀️ 白天（晴空晚霞）：新海诚式柔和暖阳空气散景圆斑（Bokeh）
         ctx.save();
-        for (let r = 0; r < 4; r += 1) {
-          const rayPulse = 0.55 + 0.45 * Math.sin(elapsed * (0.45 + r * 0.12) + r * 1.6);
-          const originX = width * (0.62 + r * 0.12) + Math.sin(elapsed * 0.22 + r) * 28;
-          const beamHalfW = width * (0.048 + (r % 2) * 0.022);
-          ctx.save();
-          ctx.translate(originX, -40);
-          ctx.rotate(0.46);
-          const g = ctx.createLinearGradient(-beamHalfW, 0, beamHalfW, 0);
-          g.addColorStop(0, "rgba(255, 240, 212, 0)");
-          g.addColorStop(0.5, `rgba(255, 244, 216, ${0.11 * rayPulse})`);
-          g.addColorStop(1, "rgba(255, 240, 212, 0)");
-          ctx.fillStyle = g;
-          ctx.fillRect(-beamHalfW, 0, beamHalfW * 2, height * 1.45);
-          ctx.restore();
+        for (const bk of dayBokehs) {
+          bk.x += bk.vx * dt;
+          bk.y += (bk.vy + Math.sin(elapsed * 0.65 + bk.phase) * 4) * dt;
+          if (bk.x - bk.r > width + 40) bk.x = -bk.r - 20;
+          if (bk.y < -bk.r) bk.y = height + bk.r;
+          if (bk.y > height + bk.r) bk.y = -bk.r;
+          const pulse = 0.62 + 0.38 * Math.sin(elapsed * 1.15 + bk.phase);
+          ctx.globalAlpha = bk.alpha * pulse;
+          ctx.drawImage(bokehSprites[bk.spriteIdx], bk.x - bk.r, bk.y - bk.r, bk.r * 2, bk.r * 2);
         }
         ctx.restore();
 
-        // 2b) 远空缓飘半透明流云丝
+        // ☀️ 白天（晴空晚霞）：高精透明物理折射七彩泡泡（缓缓浮升、鼠标滑过轻推避让、轻触戳破！）
         ctx.save();
-        for (const cl of dayClouds) {
-          cl.x += cl.speed * dt;
-          if (cl.x - cl.w > width + 80) cl.x = -cl.w - 60;
-          const cg = ctx.createRadialGradient(cl.x, cl.y, cl.h * 0.2, cl.x, cl.y, cl.w * 0.52);
-          cg.addColorStop(0, `rgba(255, 250, 246, ${cl.alpha})`);
-          cg.addColorStop(0.55, `rgba(255, 228, 236, ${cl.alpha * 0.55})`);
-          cg.addColorStop(1, "rgba(255, 228, 236, 0)");
+        for (const bb of dayBubbles) {
+          if (bb.poppedCooldown > 0) {
+            bb.poppedCooldown -= dt;
+            if (bb.poppedCooldown <= 0) {
+              Object.assign(bb, spawnSoapBubble(false));
+            }
+            continue;
+          }
+
+          if (pointerPos.active) {
+            const dx = bb.x - pointerPos.x;
+            const dy = bb.y - pointerPos.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < bb.r * 0.92) {
+              // 轻触泡泡“啵”地化作一圈细腻暖金樱粉光点！
+              bb.poppedCooldown = 1.6 + Math.random() * 1.8;
+              for (let k = 0; k < 5 && cursorParticles.length < 52; k += 1) {
+                const ang = (k / 5) * Math.PI * 2 + Math.random() * 0.5;
+                cursorParticles.push({
+                  x: bb.x + Math.cos(ang) * bb.r * 0.4,
+                  y: bb.y + Math.sin(ang) * bb.r * 0.4,
+                  vx: Math.cos(ang) * (34 + Math.random() * 28),
+                  vy: Math.sin(ang) * (34 + Math.random() * 28) - 8,
+                  size: 2.6 + Math.random() * 2.2,
+                  rot: Math.random() * Math.PI * 2,
+                  rotSpeed: (Math.random() - 0.5) * 4,
+                  life: 0,
+                  maxLife: 0.52 + Math.random() * 0.28,
+                  kind: k % 2 === 0 ? "star" : "bubble",
+                  color: k % 2 === 0 ? "#fff5cc" : "#ffd6ec",
+                });
+              }
+              continue;
+            } else if (dist < 140 && dist > 1) {
+              const push = (1 - dist / 140) * 32 * dt;
+              bb.x += (dx / dist) * push + pointerPos.vx * 0.12;
+              bb.y += (dy / dist) * push;
+            }
+          }
+
+          bb.x += (bb.vx + Math.sin(elapsed * 1.1 + bb.phase) * 12) * dt;
+          bb.y += bb.vy * dt;
+          if (bb.y < -bb.r - 24) {
+            Object.assign(bb, spawnSoapBubble(false));
+            continue;
+          }
+          if (bb.x < -bb.r - 30) bb.x = width + bb.r + 20;
+          if (bb.x > width + bb.r + 30) bb.x = -bb.r - 20;
+
+          const edgeFade = Math.min(1, (bb.y + bb.r) / 140, (height - bb.y + bb.r) / 140);
+          const wobbleX = 1 + Math.sin(elapsed * 2.4 + bb.phase) * 0.04;
+          const wobbleY = 1 - Math.sin(elapsed * 2.4 + bb.phase) * 0.04;
           ctx.save();
-          ctx.translate(cl.x, cl.y);
-          ctx.scale(1, cl.h / (cl.w * 0.5));
-          ctx.fillStyle = cg;
-          ctx.beginPath();
-          ctx.arc(0, 0, cl.w * 0.52, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.translate(bb.x, bb.y);
+          ctx.scale(wobbleX, wobbleY);
+          ctx.globalAlpha = bb.alpha * Math.max(0, edgeFade);
+          ctx.drawImage(bubbleSprite, -bb.r, -bb.r, bb.r * 2, bb.r * 2);
           ctx.restore();
         }
         ctx.restore();
-
-        // 2c) 结伴飞跃晴空的暖白柔光飞鸟群（4 只阵型穿行浮空岛后方云海）
-        if (birdFlockCooldown > 0) {
-          birdFlockCooldown -= dt;
-        } else {
-          birdFlockProgress += dt / 15.5;
-          if (birdFlockProgress >= 1.12) {
-            birdFlockProgress = -0.1;
-            birdFlockCooldown = 4.2 + Math.random() * 5.2;
-            birdFlockDir = Math.random() < 0.5 ? 1 : -1;
-            birdFlockStartY = 0.16 + Math.random() * 0.34;
-            birdFlockEndY = 0.14 + Math.random() * 0.36;
-            birdFlockArc = (Math.random() - 0.5) * 0.22;
-          } else if (birdFlockProgress > -0.06) {
-            const p = birdFlockProgress;
-            const leadX =
-              birdFlockDir === 1
-                ? (-0.08 + p * 1.16) * width
-                : (1.08 - p * 1.16) * width;
-            const leadY =
-              (birdFlockStartY * (1 - p) +
-                birdFlockEndY * p +
-                Math.sin(p * Math.PI) * birdFlockArc) *
-              height;
-            const edgeA = Math.min(1, (p + 0.06) * 5, (1.12 - p) * 5);
-
-            ctx.save();
-            ctx.lineCap = "round";
-            for (const b of BIRD_OFFSETS) {
-              const bx = leadX + b.dx * birdFlockDir;
-              const by = leadY + b.dy + Math.sin(elapsed * 2.8 + b.phase) * 5;
-              // 自然扑翅 + 短暂滑翔节奏
-              const flapCycle = Math.sin(elapsed * 6.8 + b.phase);
-              const glideMask = 0.55 + 0.45 * Math.sin(elapsed * 1.1 + b.phase);
-              const wingLift = flapCycle * 9.5 * b.scale * glideMask;
-              const span = 15 * b.scale;
-
-              ctx.save();
-              ctx.translate(bx, by);
-              ctx.globalAlpha = 0.78 * edgeA;
-              ctx.strokeStyle = "rgba(255, 252, 246, 0.96)";
-              ctx.lineWidth = 2.3 * b.scale;
-              ctx.shadowColor = "rgba(255, 212, 186, 0.65)";
-              ctx.shadowBlur = 8;
-              ctx.beginPath();
-              ctx.moveTo(-span, -wingLift);
-              ctx.quadraticCurveTo(-span * 0.45, -wingLift * 0.45 - 4 * b.scale, 0, 1.5);
-              ctx.quadraticCurveTo(span * 0.45, -wingLift * 0.45 - 4 * b.scale, span, -wingLift);
-              ctx.stroke();
-              ctx.restore();
-            }
-            ctx.restore();
-          }
-        }
-
-        // 2d) 晴空小彩蛋：偶尔掠过远空并轻巧翻一个小回环的迷你白色纸飞机
-        if (!dayPlane.active) {
-          dayPlane.cooldown -= dt;
-          if (dayPlane.cooldown <= 0) {
-            dayPlane.active = true;
-            dayPlane.progress = 0;
-            dayPlane.duration = 9.2 + Math.random() * 2.6;
-            const fromLeft = Math.random() < 0.6;
-            dayPlane.startX = fromLeft ? -60 : width + 60;
-            dayPlane.endX = fromLeft ? width + 80 : -80;
-            dayPlane.startY = height * (0.48 + Math.random() * 0.24);
-            dayPlane.endY = height * (0.16 + Math.random() * 0.24);
-            dayPlane.loopCenterX = width * (0.38 + Math.random() * 0.24);
-            dayPlane.loopCenterY = height * (0.24 + Math.random() * 0.16);
-            dayPlane.loopR = Math.min(68, height * 0.065);
-            dayPlane.trail = [];
-          }
-        } else {
-          dayPlane.progress += dt / dayPlane.duration;
-          if (dayPlane.progress >= 1) {
-            dayPlane.active = false;
-            dayPlane.cooldown = 10 + Math.random() * 8;
-            dayPlane.trail = [];
-          } else {
-            const p = dayPlane.progress;
-            const dir = dayPlane.endX > dayPlane.startX ? 1 : -1;
-            const baseX = dayPlane.startX + (dayPlane.endX - dayPlane.startX) * p;
-            const baseY =
-              dayPlane.startY +
-              (dayPlane.endY - dayPlane.startY) * p -
-              Math.sin(p * Math.PI) * height * 0.1;
-            // 在中段 (0.40 ~ 0.62) 轻巧画一个温柔小圆弧回环
-            let px = baseX;
-            let py = baseY;
-            if (p > 0.4 && p < 0.62) {
-              const lp = (p - 0.4) / 0.22;
-              const loopAng = lp * Math.PI * 2;
-              const env = Math.sin(lp * Math.PI);
-              px += Math.sin(loopAng) * dayPlane.loopR * dir * env;
-              py -= (1 - Math.cos(loopAng)) * dayPlane.loopR * 0.65 * env;
-            }
-            const lastPt = dayPlane.trail[dayPlane.trail.length - 1];
-            const heading = lastPt
-              ? Math.atan2(py - lastPt.y, px - lastPt.x)
-              : dir > 0
-                ? -0.2
-                : Math.PI + 0.2;
-            dayPlane.trail.push({ x: px, y: py, alpha: 1 });
-            if (dayPlane.trail.length > 42) dayPlane.trail.shift();
-
-            // 淡白虚线云痕尾迹
-            ctx.save();
-            ctx.strokeStyle = "rgba(255, 255, 255, 0.56)";
-            ctx.lineWidth = 1.6;
-            ctx.setLineDash([4, 7]);
-            ctx.beginPath();
-            dayPlane.trail.forEach((pt, idx) => {
-              if (idx === 0) ctx.moveTo(pt.x, pt.y);
-              else ctx.lineTo(pt.x, pt.y);
-            });
-            ctx.stroke();
-            ctx.setLineDash([]);
-
-            // 精致双面迷你折纸小飞机
-            ctx.translate(px, py);
-            ctx.rotate(heading);
-            ctx.globalAlpha = 0.9 * Math.min(1, p * 8, (1 - p) * 8);
-            ctx.fillStyle = "#fffdf9";
-            ctx.beginPath();
-            ctx.moveTo(15, 0);
-            ctx.lineTo(-11, -7.5);
-            ctx.lineTo(-6, 0);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = "#ffdce9";
-            ctx.beginPath();
-            ctx.moveTo(15, 0);
-            ctx.lineTo(-6, 0);
-            ctx.lineTo(-11, 7.5);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-          }
-        }
       }
 
-      // 3. 全局飘舞樱花瓣 & 白色蒲公英绒伞（白天响应鼠标微风！）/ 暖金蓝紫萤火微光（夜晚）
+      // 3. 全局飘舞高精缺口水彩樱花瓣（白天响应鼠标微风！）/ 暖金蓝紫萤火微光（夜晚）
       for (const p of particles) {
-        // 鼠标滑过时给予附近花瓣/蒲公英一丝轻柔微风推力
         if (pointerPos.active) {
           const dx = p.x - pointerPos.x;
           const dy = p.y - pointerPos.y;
           const dist = Math.hypot(dx, dy);
           if (dist < 130 && dist > 1) {
             const push = (1 - dist / 130) * 58 * dt;
-            p.x += ((dx / dist) * push + pointerPos.vx * 0.25 * (1 - dist / 130));
-            p.y += ((dy / dist) * push + pointerPos.vy * 0.25 * (1 - dist / 130));
+            p.x += (dx / dist) * push + pointerPos.vx * 0.22 * (1 - dist / 130);
+            p.y += (dy / dist) * push + pointerPos.vy * 0.22 * (1 - dist / 130);
           }
         }
 
@@ -1341,37 +1420,19 @@ export function WorldHub({
         ctx.globalAlpha = p.alpha * pulse;
 
         if (!isNight && p.kind === "petal") {
-          const flip = 0.42 + 0.58 * Math.abs(Math.sin(elapsed * 2.8 + p.phase));
-          ctx.fillStyle = p.phase > 3.1 ? "#ffd7e8" : "#ffc0da";
-          ctx.beginPath();
-          ctx.ellipse(0, 0, p.size * 1.45, p.size * 0.78 * flip, 0, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (!isNight && p.kind === "firefly") {
-          // 白天化作轻盈半透明小蒲公英绒伞
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.82)";
-          ctx.lineWidth = 1.1;
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(0, p.size * 1.7);
-          ctx.moveTo(0, 0);
-          ctx.lineTo(-p.size * 0.9, -p.size * 0.7);
-          ctx.moveTo(0, 0);
-          ctx.lineTo(0, -p.size * 0.95);
-          ctx.moveTo(0, 0);
-          ctx.lineTo(p.size * 0.9, -p.size * 0.7);
-          ctx.stroke();
-          ctx.fillStyle = "rgba(255, 253, 245, 0.92)";
-          ctx.beginPath();
-          ctx.arc(0, p.size * 1.8, 1.35, 0, Math.PI * 2);
-          ctx.fill();
+          const flip = 0.42 + 0.58 * Math.abs(Math.sin(elapsed * 2.6 + p.phase));
+          const sp = sakuraSprites[Math.floor(p.phase * 10) % sakuraSprites.length];
+          const sz = p.size * 3.1;
+          ctx.scale(1, flip);
+          ctx.drawImage(sp, -sz * 0.5, -sz * 0.5, sz, sz);
         } else {
           ctx.fillStyle = isNight
             ? p.kind === "firefly"
               ? "#ffe694"
               : "#d8c8ff"
-            : "#fff8f2";
+            : "#fff8ec";
           ctx.beginPath();
-          ctx.arc(0, 0, p.size * 0.55, 0, Math.PI * 2);
+          ctx.arc(0, 0, p.size * (isNight ? 0.55 : 0.48), 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
