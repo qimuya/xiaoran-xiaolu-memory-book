@@ -39,7 +39,7 @@ export function IslandSpaceView({
 
   return (
     <div
-      className={`island-space-shell${isNight ? " is-night-accent" : ""}`}
+      className={`island-space-shell${island.id === "cake" ? " food-space" : ""}${isNight ? " is-night-accent" : ""}`}
       style={{ ["--space-accent" as string]: island.accentColor }}
     >
       <header className="island-space-topbar">

@@ -80,6 +80,7 @@ export function WishlistSection({
 
     const existing = wishes.find((wish) => wish.id === editingId);
     const nextWish: WishItem = {
+      ...existing,
       id: editingId ?? createId("wish"),
       category: form.category,
       title: form.title.trim(),

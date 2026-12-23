@@ -98,6 +98,11 @@ export interface DiaryEntry {
 export interface WishItem {
   id: string;
   category: WishCategory;
+  cuisine?: string;
+  address?: string;
+  point?: [number, number];
+  rating?: number;
+  visitDate?: string;
   title: string;
   note: string;
   completed: boolean;
@@ -118,4 +123,54 @@ export interface NextDateInfo {
   daysLeft: number;
   hoursLeft: number;
   minutesLeft: number;
+}
+
+
+export type FoodStatus = "visited" | "wishlist";
+
+export type FoodTier = "normal" | "top" | "avoid";
+
+export interface FoodPlace {
+  id: string;
+  coupleId: string;
+  name: string;
+  cuisine: string;
+  status: FoodStatus;
+  tier: FoodTier;
+  city: string;
+  address: string;
+  lat: number | null;
+  lng: number | null;
+  luRating: number | null;
+  ranRating: number | null;
+  avgCost: number | null;
+  visitDate: string;
+  visitCount: number;
+  avoidReason: string;
+  note: string;
+  coverStoragePath?: string;
+  coverImage?: string;
+  createdBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FoodInput {
+  name: string;
+  cuisine: string;
+  status: FoodStatus;
+  tier: FoodTier;
+  city: string;
+  address: string;
+  lat: number | null;
+  lng: number | null;
+  luRating: number | null;
+  ranRating: number | null;
+  avgCost: number | null;
+  visitDate: string;
+  visitCount: number;
+  avoidReason: string;
+  note: string;
+  coverFile?: File | null;
+  removeCover?: boolean;
 }

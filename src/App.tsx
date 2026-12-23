@@ -20,7 +20,7 @@ import { PhotoUploadModal } from "./components/PhotoUploadModal";
 import { PhotoWall } from "./components/PhotoWall";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { Toast } from "./components/Toast";
-import { WishlistSection } from "./components/WishlistSection";
+import { SweetGardenWorld } from "./components/food/SweetGardenWorld";
 import { WorldHub } from "./components/WorldHub";
 import { WORLD_ISLANDS, type IslandId } from "./data/islands";
 import { useAuth } from "./hooks/useAuth";
@@ -42,7 +42,7 @@ import type {
 const LOVE_START_DATE = "2026-06-13";
 
 type AppStage = "opening" | "hub" | "space";
-type DevPreviewMode = "opening" | "hub" | null;
+type DevPreviewMode = "opening" | "hub" | "food" | null;
 
 const HUB_PRELOAD_IMAGES = [
   "/images/hub/sky-day.webp",
@@ -54,6 +54,12 @@ const HUB_PRELOAD_IMAGES = [
   "/images/hub/moon-night-crescent.webp",
   "/images/hub/sky-whale.webp",
   "/images/hub/cake-teapot.webp",
+  "/images/food/sweet-garden-day.webp?v=4k4",
+  "/images/food/sweet-garden-starlight.webp?v=4k4",
+  "/images/food/chimney-heart-smoke.webp?v=4k4",
+  "/images/food/cat-sleep.webp?v=4k4",
+  "/images/food/cat-head.webp?v=4k4",
+  "/images/food/cat-body.webp?v=4k4",
   ...WORLD_ISLANDS.map((island) => island.image),
 ];
 
@@ -63,7 +69,7 @@ function getDevPreviewMode(): DevPreviewMode {
   }
 
   const mode = new URLSearchParams(window.location.search).get("preview");
-  if (mode === "opening" || mode === "hub") {
+  if (mode === "opening" || mode === "hub" || mode === "food") {
     return mode;
   }
   return null;
@@ -119,9 +125,15 @@ function App() {
 
   // 三幕流转状态：opening（第一幕花门）-> hub（第二幕云端群岛）-> space（第三幕独立子空间）
   const [stage, setStage] = useState<AppStage>(() =>
-    devPreviewMode === "hub" ? "hub" : "opening",
+    devPreviewMode === "hub"
+      ? "hub"
+      : devPreviewMode === "food"
+        ? "space"
+        : "opening",
   );
-  const [activeIslandId, setActiveIslandId] = useState<IslandId>(WORLD_ISLANDS[0].id);
+  const [activeIslandId, setActiveIslandId] = useState<IslandId>(() =>
+    devPreviewMode === "food" ? "cake" : WORLD_ISLANDS[0].id,
+  );
   const [isNight, setIsNight] = useState<boolean>(() => {
     if (import.meta.env.DEV && typeof window !== "undefined") {
       const themeParam = new URLSearchParams(window.location.search).get("theme");
@@ -381,17 +393,25 @@ function App() {
       );
     }
 
-    let content: ReactNode = null;
     if (activeIsland.id === "cake") {
-      content = (
-        <WishlistSection
-          wishes={data.wishes}
-          onChange={updateWishes}
+      return (
+        <SweetGardenWorld
+          isNight={isNight}
+          onToggleAtmosphere={() => setIsNight((prev) => !prev)}
+          onBackToHub={() => setStage("hub")}
+          user={auth.user}
+          hasPrivateAccess={hasPrivateAccess}
+          displayName={coupleMember.displayName}
+          onSignOut={hasPrivateAccess ? signOut : undefined}
+          legacyWishes={data.wishes}
           onGlobalToast={showToast}
           onHeartBurst={popHearts}
         />
       );
-    } else if (activeIsland.id === "ferris") {
+    }
+
+    let content: ReactNode = null;
+    if (activeIsland.id === "ferris") {
       content = auth.user ? (
         <ActivitiesSection
           user={auth.user}
