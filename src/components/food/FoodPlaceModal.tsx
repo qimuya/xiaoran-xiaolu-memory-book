@@ -4,15 +4,16 @@ import "leaflet/dist/leaflet.css";
 import type { FoodInput, FoodPlace, FoodStatus, FoodTier } from "../../types";
 import { MAX_FOOD_PHOTOS } from "../../services/foodService";
 import {
-  addCustomCuisine,
+  addCuisineTag,
   attachSmartTiles,
-  FOOD_CUISINES,
-  getCustomCuisines,
+  deleteCuisineTag,
   getHomeBase,
   hasAmapWebKey,
   QUICK_CITIES,
-  removeCustomCuisine,
+  resetCuisinePrefs,
+  resolveCuisineList,
   reverseGeocodeLocation,
+  saveCuisineOrder,
   searchPlaceSuggestions,
   SMOOTH_MAP_OPTIONS,
   type PlaceSuggestion,
@@ -299,19 +300,19 @@ export function FoodPlaceModal({
 
   const [name, setName] = useState(initialPlace?.name ?? "");
   const [cuisine, setCuisine] = useState(initialPlace?.cuisine ?? "烤肉");
-  const [savedCustomCuisines, setSavedCustomCuisines] = useState<string[]>(() =>
-    getCustomCuisines(),
-  );
+  const [cuisineTags, setCuisineTags] = useState<string[]>(() => {
+    const base = resolveCuisineList(existingCuisines);
+    const initTag = initialPlace?.cuisine?.trim();
+    if (initTag && !base.includes(initTag)) {
+      return [...base, initTag];
+    }
+    return base;
+  });
+  const [managingCuisines, setManagingCuisines] = useState(false);
   const [addingCuisine, setAddingCuisine] = useState(false);
   const [customCuisineDraft, setCustomCuisineDraft] = useState("");
-  const defaultCuisineSet = new Set<string>(FOOD_CUISINES);
-  const customCuisineList = Array.from(
-    new Set([
-      ...savedCustomCuisines,
-      ...existingCuisines.map((c) => c.trim()).filter((c) => c && !defaultCuisineSet.has(c)),
-      ...(cuisine.trim() && !defaultCuisineSet.has(cuisine.trim()) ? [cuisine.trim()] : []),
-    ]),
-  );
+  const [draggingTag, setDraggingTag] = useState<string | null>(null);
+  const [dragOverTag, setDragOverTag] = useState<string | null>(null);
 
   const handleConfirmCustomCuisine = () => {
     const clean = customCuisineDraft.trim().slice(0, 24);
@@ -319,12 +320,46 @@ export function FoodPlaceModal({
       setAddingCuisine(false);
       return;
     }
-    if (!defaultCuisineSet.has(clean)) {
-      setSavedCustomCuisines(addCustomCuisine(clean));
-    }
+    const next = addCuisineTag(clean, existingCuisines);
+    setCuisineTags(next);
     setCuisine(clean);
     setCustomCuisineDraft("");
     setAddingCuisine(false);
+  };
+
+  const handleDeleteCuisineTag = (tag: string) => {
+    const next = deleteCuisineTag(tag, existingCuisines);
+    setCuisineTags(next);
+    if (cuisine === tag) {
+      setCuisine(next[0] ?? "");
+    }
+  };
+
+  const reorderCuisineTags = (fromTag: string, toTag: string) => {
+    if (!fromTag || !toTag || fromTag === toTag) return;
+    setCuisineTags((prev) => {
+      const fromIdx = prev.indexOf(fromTag);
+      const toIdx = prev.indexOf(toTag);
+      if (fromIdx === -1 || toIdx === -1) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      saveCuisineOrder(next);
+      return next;
+    });
+  };
+
+  const moveCuisineTagByStep = (tag: string, delta: -1 | 1) => {
+    setCuisineTags((prev) => {
+      const idx = prev.indexOf(tag);
+      const targetIdx = idx + delta;
+      if (idx === -1 || targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(idx, 1);
+      next.splice(targetIdx, 0, moved);
+      saveCuisineOrder(next);
+      return next;
+    });
   };
   const [status, setStatus] = useState<FoodStatus>(initialStatus);
   const [tier, setTier] = useState<FoodTier>(initialPlace?.tier ?? "normal");
@@ -453,7 +488,11 @@ export function FoodPlaceModal({
     appendIncomingFiles(files);
   };
 
+  const hasDraggedFiles = (e: DragEvent<HTMLDivElement>) =>
+    Array.from(e.dataTransfer?.types || []).includes("Files");
+
   const handleDropZoneDragEnter = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return;
     e.preventDefault();
     e.stopPropagation();
     dragDepthRef.current += 1;
@@ -461,12 +500,14 @@ export function FoodPlaceModal({
   };
 
   const handleDropZoneDragOver = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
   };
 
   const handleDropZoneDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return;
     e.preventDefault();
     e.stopPropagation();
     dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
@@ -476,6 +517,7 @@ export function FoodPlaceModal({
   };
 
   const handleDropZoneDrop = (e: DragEvent<HTMLDivElement>) => {
+    if (!hasDraggedFiles(e)) return;
     e.preventDefault();
     e.stopPropagation();
     dragDepthRef.current = 0;
@@ -516,8 +558,8 @@ export function FoodPlaceModal({
         .filter((d): d is Extract<PhotoDraft, { kind: "new" }> => d.kind === "new")
         .map((d) => d.file);
 
-      if (cuisine.trim() && !defaultCuisineSet.has(cuisine.trim())) {
-        setSavedCustomCuisines(addCustomCuisine(cuisine.trim()));
+      if (cuisine.trim() && !cuisineTags.includes(cuisine.trim())) {
+        setCuisineTags(addCuisineTag(cuisine.trim(), existingCuisines));
       }
 
       await onSave({
@@ -637,50 +679,124 @@ export function FoodPlaceModal({
             </label>
 
             <div className="sg-field full">
-              <span>美食类型（点击选择，或点「+ 自定义类型」新建并记住）</span>
-              <div className="sg-chip-row" style={{ marginBottom: 4 }}>
-                {FOOD_CUISINES.map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    className={`sg-chip${cuisine === tag ? " is-active" : ""}`}
-                    onClick={() => setCuisine(tag)}
-                  >
-                    {tag}
-                  </button>
-                ))}
-                {customCuisineList.map((tag) => {
-                  const isRemovable = savedCustomCuisines.includes(tag);
-                  return (
-                    <span
-                      key={`custom-${tag}`}
-                      className={`sg-custom-chip-wrap${cuisine === tag ? " is-active" : ""}`}
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                <span>
+                  美食类型
+                  <small style={{ opacity: 0.7, fontWeight: 500, marginLeft: 6 }}>
+                    （可直接拖动标签调位置）
+                  </small>
+                </span>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  {managingCuisines ? (
+                    <button
+                      type="button"
+                      className="sg-mini-btn"
+                      onClick={() => {
+                        const restored = resetCuisinePrefs();
+                        setCuisineTags(restored);
+                        if (!cuisine) setCuisine(restored[0] ?? "烤肉");
+                      }}
                     >
+                      ↺ 恢复默认
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className={`sg-mini-btn${managingCuisines ? " accent" : ""}`}
+                    onClick={() => setManagingCuisines((v) => !v)}
+                  >
+                    {managingCuisines ? "✅ 完成整理" : "✏️ 整理 / 删除标签"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="sg-chip-row" style={{ marginBottom: 4 }}>
+                {cuisineTags.map((tag, idx) => {
+                  const isActive = cuisine === tag;
+                  const isDragging = draggingTag === tag;
+                  const isDropTarget = dragOverTag === tag && draggingTag !== tag;
+                  return (
+                    <div
+                      key={tag}
+                      draggable
+                      className={`sg-cuisine-item${isActive ? " is-active" : ""}${managingCuisines ? " is-managing" : ""}${isDragging ? " is-dragging" : ""}${isDropTarget ? " is-drop-target" : ""}`}
+                      onDragStart={(e) => {
+                        setDraggingTag(tag);
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/x-sg-cuisine", tag);
+                      }}
+                      onDragOver={(e) => {
+                        if (!draggingTag || draggingTag === tag) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = "move";
+                        if (dragOverTag !== tag) setDragOverTag(tag);
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverTag === tag) setDragOverTag(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const from = draggingTag || e.dataTransfer.getData("text/x-sg-cuisine");
+                        reorderCuisineTags(from, tag);
+                        setDraggingTag(null);
+                        setDragOverTag(null);
+                      }}
+                      onDragEnd={() => {
+                        setDraggingTag(null);
+                        setDragOverTag(null);
+                      }}
+                    >
+                      {managingCuisines ? (
+                        <span className="sg-cuisine-grip" title="按住拖动排序" aria-hidden="true">
+                          ⋮⋮
+                        </span>
+                      ) : null}
+
                       <button
                         type="button"
-                        className={`sg-chip${cuisine === tag ? " is-active" : ""}`}
+                        className="sg-cuisine-label-btn"
                         onClick={() => setCuisine(tag)}
                       >
-                        ✨ {tag}
+                        {tag}
                       </button>
-                      {isRemovable ? (
-                        <button
-                          type="button"
-                          className="sg-chip-del"
-                          title={`移除自定义标签「${tag}」`}
-                          aria-label={`移除自定义标签 ${tag}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSavedCustomCuisines(removeCustomCuisine(tag));
-                            if (cuisine === tag) setCuisine("烤肉");
-                          }}
-                        >
-                          ✕
-                        </button>
+
+                      {managingCuisines ? (
+                        <span className="sg-cuisine-actions">
+                          <button
+                            type="button"
+                            className="sg-cuisine-step-btn"
+                            disabled={idx === 0}
+                            title="左移一位"
+                            aria-label={`将 ${tag} 左移`}
+                            onClick={() => moveCuisineTagByStep(tag, -1)}
+                          >
+                            ‹
+                          </button>
+                          <button
+                            type="button"
+                            className="sg-cuisine-step-btn"
+                            disabled={idx === cuisineTags.length - 1}
+                            title="右移一位"
+                            aria-label={`将 ${tag} 右移`}
+                            onClick={() => moveCuisineTagByStep(tag, 1)}
+                          >
+                            ›
+                          </button>
+                          <button
+                            type="button"
+                            className="sg-cuisine-del-btn"
+                            title={`删除「${tag}」`}
+                            aria-label={`删除 ${tag}`}
+                            onClick={() => handleDeleteCuisineTag(tag)}
+                          >
+                            ✕
+                          </button>
+                        </span>
                       ) : null}
-                    </span>
+                    </div>
                   );
                 })}
+
                 <button
                   type="button"
                   className="sg-chip sg-chip-add-custom"
@@ -689,6 +805,7 @@ export function FoodPlaceModal({
                   {addingCuisine ? "收起" : "+ 自定义类型"}
                 </button>
               </div>
+
               {addingCuisine ? (
                 <div className="sg-custom-cuisine-row">
                   <input

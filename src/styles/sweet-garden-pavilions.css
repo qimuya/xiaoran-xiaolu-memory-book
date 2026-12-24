@@ -3226,43 +3226,116 @@
   transition: transform 0.26s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
-.sg-custom-chip-wrap {
+.sg-cuisine-item {
   position: relative;
   display: inline-flex;
   align-items: center;
+  gap: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 178, 184, 0.58);
+  background: rgba(255, 255, 255, 0.86);
+  color: #5c3732;
+  cursor: grab;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+  user-select: none;
 }
 
-.sg-custom-chip-wrap .sg-chip {
-  padding-right: 26px;
+.sg-cuisine-item:active {
+  cursor: grabbing;
 }
 
-.sg-root .sg-chip-del {
-  position: absolute;
-  right: 5px;
-  width: 18px;
-  height: 18px;
+.sg-root.is-night .sg-cuisine-item {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 224, 184, 0.28);
+  color: #fff4e6;
+}
+
+.sg-cuisine-item.is-active {
+  background: linear-gradient(135deg, #f37f9b, #f4a274);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 6px 14px rgba(238, 126, 152, 0.3);
+}
+
+.sg-cuisine-item.is-dragging {
+  opacity: 0.45;
+  transform: scale(0.95);
+}
+
+.sg-cuisine-item.is-drop-target {
+  box-shadow: -3px 0 0 0 #f06292, 0 0 0 2px rgba(240, 98, 146, 0.32);
+  transform: translateX(3px);
+}
+
+.sg-cuisine-grip {
+  padding-left: 8px;
+  font-size: 11px;
+  opacity: 0.56;
+  letter-spacing: -1px;
+  cursor: grab;
+}
+
+.sg-root .sg-cuisine-label-btn {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  min-height: 0 !important;
+  padding: 6px 13px !important;
+  color: inherit !important;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sg-cuisine-item.is-managing .sg-cuisine-label-btn {
+  padding: 6px 6px 6px 4px !important;
+}
+
+.sg-cuisine-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 5px;
+}
+
+.sg-root .sg-cuisine-step-btn,
+.sg-root .sg-cuisine-del-btn {
+  width: 20px;
+  height: 20px;
   min-height: 0 !important;
   padding: 0 !important;
   border: none !important;
   border-radius: 50% !important;
   background: rgba(96, 56, 64, 0.14) !important;
   color: inherit !important;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
+  line-height: 1;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
-.sg-custom-chip-wrap.is-active .sg-chip-del {
-  background: rgba(255, 255, 255, 0.26) !important;
-  color: #fff !important;
+.sg-cuisine-item.is-active .sg-cuisine-step-btn,
+.sg-cuisine-item.is-active .sg-cuisine-del-btn {
+  background: rgba(255, 255, 255, 0.24) !important;
+  color: #ffffff !important;
 }
 
-.sg-root .sg-chip-del:hover {
-  background: rgba(224, 72, 104, 0.88) !important;
-  color: #fff !important;
+.sg-root .sg-cuisine-step-btn:hover:not(:disabled) {
+  background: rgba(244, 152, 118, 0.36) !important;
+}
+
+.sg-root .sg-cuisine-step-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.sg-root .sg-cuisine-del-btn:hover {
+  background: #e1486a !important;
+  color: #ffffff !important;
 }
 
 .sg-chip.sg-chip-add-custom {

@@ -16,55 +16,123 @@ export const FOOD_CUISINES = [
 ] as const;
 
 const CUSTOM_CUISINES_STORAGE_KEY = "xiaoran_xiaolu_custom_cuisines_v1";
+const CUISINE_PREFS_STORAGE_KEY = "xiaoran_xiaolu_cuisine_prefs_v2";
 
-export function getCustomCuisines(): string[] {
-  if (typeof window === "undefined") return [];
+interface CuisinePrefs {
+  order: string[];
+  hidden: string[];
+}
+
+function readCuisinePrefs(): CuisinePrefs {
+  if (typeof window === "undefined") {
+    return { order: [...FOOD_CUISINES], hidden: [] };
+  }
   try {
-    const raw = window.localStorage.getItem(CUSTOM_CUISINES_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const defaults = new Set<string>(FOOD_CUISINES);
-    return Array.from(
-      new Set(
-        parsed
+    const raw = window.localStorage.getItem(CUISINE_PREFS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<CuisinePrefs>;
+      const order = Array.isArray(parsed.order)
+        ? Array.from(
+            new Set(
+              parsed.order
+                .filter((v): v is string => typeof v === "string")
+                .map((v) => v.trim())
+                .filter(Boolean),
+            ),
+          )
+        : [...FOOD_CUISINES];
+      const hidden = Array.isArray(parsed.hidden)
+        ? Array.from(
+            new Set(
+              parsed.hidden
+                .filter((v): v is string => typeof v === "string")
+                .map((v) => v.trim())
+                .filter(Boolean),
+            ),
+          )
+        : [];
+      return { order, hidden };
+    }
+    // 兼容迁移旧版 v1 自定义类型
+    const legacyRaw = window.localStorage.getItem(CUSTOM_CUISINES_STORAGE_KEY);
+    const legacy = legacyRaw ? (JSON.parse(legacyRaw) as unknown) : [];
+    const extras = Array.isArray(legacy)
+      ? legacy
           .filter((v): v is string => typeof v === "string")
           .map((v) => v.trim())
-          .filter((v) => v.length > 0 && !defaults.has(v)),
-      ),
-    );
+          .filter(Boolean)
+      : [];
+    return {
+      order: Array.from(new Set([...FOOD_CUISINES, ...extras])),
+      hidden: [],
+    };
   } catch {
-    return [];
+    return { order: [...FOOD_CUISINES], hidden: [] };
   }
 }
 
-export function addCustomCuisine(name: string): string[] {
+function writeCuisinePrefs(prefs: CuisinePrefs): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(CUISINE_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // 忽略本地存储写入限制
+  }
+}
+
+/** 合并用户自定义顺序、屏蔽名单与云端已有类型，返回最终可展示的标签列表 */
+export function resolveCuisineList(existingCuisines: string[] = []): string[] {
+  const prefs = readCuisinePrefs();
+  const hiddenSet = new Set(prefs.hidden);
+  const merged = [...prefs.order];
+  const seen = new Set(merged);
+
+  for (const raw of existingCuisines) {
+    const clean = raw.trim();
+    if (clean && !seen.has(clean) && !hiddenSet.has(clean)) {
+      seen.add(clean);
+      merged.push(clean);
+    }
+  }
+  return merged.filter((tag) => !hiddenSet.has(tag));
+}
+
+export function saveCuisineOrder(nextOrder: string[]): string[] {
+  const prefs = readCuisinePrefs();
+  const cleanOrder = Array.from(
+    new Set(nextOrder.map((v) => v.trim()).filter(Boolean)),
+  );
+  const hidden = prefs.hidden.filter((h) => !cleanOrder.includes(h));
+  writeCuisinePrefs({ order: cleanOrder, hidden });
+  return cleanOrder;
+}
+
+export function addCuisineTag(name: string, existingCuisines: string[] = []): string[] {
   const clean = name.trim().slice(0, 24);
-  const current = getCustomCuisines();
-  const defaults = new Set<string>(FOOD_CUISINES);
-  if (!clean || defaults.has(clean)) return current;
-  const next = Array.from(new Set([...current, clean]));
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.setItem(CUSTOM_CUISINES_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // 忽略本地存储写入限制
-    }
-  }
-  return next;
+  const currentList = resolveCuisineList(existingCuisines);
+  if (!clean) return currentList;
+  const prefs = readCuisinePrefs();
+  const nextOrder = Array.from(new Set([...currentList, clean]));
+  const nextHidden = prefs.hidden.filter((h) => h !== clean);
+  writeCuisinePrefs({ order: nextOrder, hidden: nextHidden });
+  return nextOrder;
 }
 
-export function removeCustomCuisine(name: string): string[] {
+export function deleteCuisineTag(name: string, existingCuisines: string[] = []): string[] {
   const clean = name.trim();
-  const next = getCustomCuisines().filter((item) => item !== clean);
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.setItem(CUSTOM_CUISINES_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // 忽略本地存储写入限制
-    }
-  }
-  return next;
+  const currentList = resolveCuisineList(existingCuisines);
+  if (!clean) return currentList;
+  const prefs = readCuisinePrefs();
+  const nextOrder = currentList.filter((t) => t !== clean);
+  const nextHidden = Array.from(new Set([...prefs.hidden, clean]));
+  writeCuisinePrefs({ order: nextOrder, hidden: nextHidden });
+  return nextOrder;
+}
+
+export function resetCuisinePrefs(): string[] {
+  const defaults = [...FOOD_CUISINES];
+  writeCuisinePrefs({ order: defaults, hidden: [] });
+  return defaults;
 }
 
 /** 细腻跟手的 Leaflet 丝滑缩放与惯性拖拽配置（全屏美食足迹与表单选点小地图共用） */
