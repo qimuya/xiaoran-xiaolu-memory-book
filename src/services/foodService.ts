@@ -1,9 +1,123 @@
 import type { User } from "@supabase/supabase-js";
 import { COUPLE_ID, PHOTO_BUCKET, supabase } from "../lib/supabase";
 import type { FoodInput, FoodPlace, FoodStatus, FoodTier } from "../types";
-import { compressImage } from "./photoService";
 
 export const MAX_FOOD_PHOTOS = 12;
+
+const SIGNED_URL_TTL_SECONDS = 60 * 60 * 24; // 24 小时稳定签名，极大提高浏览器磁盘缓存命中率
+const SIGNED_CACHE_KEY = "sg_food_signed_urls_v1";
+const SIGNED_REFRESH_BUFFER_MS = 60 * 60 * 1000; // 距过期不足 1 小时才刷新签名
+
+interface CachedSignedEntry {
+  url: string;
+  expiresAt: number;
+}
+
+/** 内存级已解码图片记录（命中后跳过显影占位直接零闪烁秒显） */
+const decodedImageUrlSet = new Set<string>();
+const inflightPreloadSet = new Set<string>();
+
+export function isFoodImageDecoded(url?: string | null): boolean {
+  return Boolean(url && decodedImageUrlSet.has(url));
+}
+
+export function markFoodImageDecoded(url?: string | null): void {
+  if (url) decodedImageUrlSet.add(url);
+}
+
+/** 后台静默预加载美食照片到浏览器磁盘与解码缓存（自动去重、限流不抢主线程） */
+export function preloadFoodImages(urls: Array<string | undefined | null>, maxCount = 8): void {
+  if (typeof window === "undefined") return;
+  const targets = urls
+    .filter((u): u is string => Boolean(u && !decodedImageUrlSet.has(u) && !inflightPreloadSet.has(u)))
+    .slice(0, maxCount);
+
+  for (const url of targets) {
+    inflightPreloadSet.add(url);
+    const img = new Image();
+    img.decoding = "async";
+    const done = (ok: boolean) => {
+      inflightPreloadSet.delete(url);
+      if (ok) decodedImageUrlSet.add(url);
+    };
+    img.onload = () => {
+      if (typeof img.decode === "function") {
+        img.decode().then(() => done(true)).catch(() => done(true));
+      } else {
+        done(true);
+      }
+    };
+    img.onerror = () => done(false);
+    img.src = url;
+  }
+}
+
+function readSignedUrlCache(): Record<string, CachedSignedEntry> {
+  try {
+    const raw = window.localStorage.getItem(SIGNED_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, CachedSignedEntry>;
+    const now = Date.now();
+    const clean: Record<string, CachedSignedEntry> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (v && typeof v.url === "string" && typeof v.expiresAt === "number" && v.expiresAt > now) {
+        clean[k] = v;
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function writeSignedUrlCache(cache: Record<string, CachedSignedEntry>): void {
+  try {
+    // 最多缓存 240 条，防止 localStorage 膨胀
+    const entries = Object.entries(cache)
+      .sort((a, b) => b[1].expiresAt - a[1].expiresAt)
+      .slice(0, 240);
+    window.localStorage.setItem(SIGNED_CACHE_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // 忽略隐私模式或配额限制
+  }
+}
+
+async function compressFoodImage(file: File): Promise<{ blob: Blob; ext: "webp" | "jpg"; contentType: string }> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.decoding = "async";
+    image.src = objectUrl;
+    await image.decode();
+
+    const maxEdge = 1440;
+    const scale = Math.min(1, maxEdge / Math.max(image.naturalWidth, image.naturalHeight));
+    const width = Math.max(1, Math.round(image.naturalWidth * scale));
+    const height = Math.max(1, Math.round(image.naturalHeight * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("当前浏览器不支持图片压缩。");
+    ctx.drawImage(image, 0, 0, width, height);
+
+    const toBlob = (mime: string, quality: number) =>
+      new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, quality));
+
+    // 优先输出高画质 WebP（同等清晰度下体积仅为 JPEG 的 45% 左右，加载快一倍）
+    const webpBlob = await toBlob("image/webp", 0.84);
+    if (webpBlob && webpBlob.type === "image/webp" && webpBlob.size > 0) {
+      return { blob: webpBlob, ext: "webp", contentType: "image/webp" };
+    }
+
+    const jpgBlob = await toBlob("image/jpeg", 0.82);
+    if (!jpgBlob) throw new Error("图片压缩失败。");
+    return { blob: jpgBlob, ext: "jpg", contentType: "image/jpeg" };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 
 export interface FoodPlaceRow {
   id: string;
@@ -49,9 +163,9 @@ function normalizeAvgCost(value: number | null): number | null {
   return rounded >= 0 ? rounded : null;
 }
 
-function createFoodCoverPath(user: User, index = 0): string {
+function createFoodCoverPath(user: User, index = 0, ext: "webp" | "jpg" = "webp"): string {
   const random = Math.random().toString(36).slice(2, 10);
-  return `food/${COUPLE_ID}/${user.id}/${Date.now()}-${index}-${random}.jpg`;
+  return `food/${COUPLE_ID}/${user.id}/${Date.now()}-${index}-${random}.${ext}`;
 }
 
 function extractRowPhotoPaths(row: FoodPlaceRow): string[] {
@@ -71,29 +185,51 @@ async function createSignedUrlMap(paths: string[]): Promise<Map<string, string>>
   const map = new Map<string, string>();
   if (!unique.length) return map;
 
+  const now = Date.now();
+  const cache = readSignedUrlCache();
+  const missing: string[] = [];
+
+  for (const p of unique) {
+    const hit = cache[p];
+    if (hit && hit.expiresAt > now + SIGNED_REFRESH_BUFFER_MS) {
+      map.set(p, hit.url);
+    } else {
+      missing.push(p);
+    }
+  }
+
+  if (!missing.length) {
+    return map;
+  }
+
   const client = ensureSupabase();
+  const expiresAt = now + SIGNED_URL_TTL_SECONDS * 1000;
   const { data, error } = await client.storage
     .from(PHOTO_BUCKET)
-    .createSignedUrls(unique, 60 * 60);
+    .createSignedUrls(missing, SIGNED_URL_TTL_SECONDS);
 
   if (error || !data) {
     console.warn("[Supabase] Batch signed URL failed, falling back", error);
     await Promise.all(
-      unique.map(async (p) => {
-        const res = await client.storage.from(PHOTO_BUCKET).createSignedUrl(p, 60 * 60);
+      missing.map(async (p) => {
+        const res = await client.storage.from(PHOTO_BUCKET).createSignedUrl(p, SIGNED_URL_TTL_SECONDS);
         if (!res.error && res.data?.signedUrl) {
           map.set(p, res.data.signedUrl);
+          cache[p] = { url: res.data.signedUrl, expiresAt };
         }
       }),
     );
+    writeSignedUrlCache(cache);
     return map;
   }
 
   for (const item of data) {
     if (item.path && item.signedUrl) {
       map.set(item.path, item.signedUrl);
+      cache[item.path] = { url: item.signedUrl, expiresAt };
     }
   }
+  writeSignedUrlCache(cache);
   return map;
 }
 
@@ -154,14 +290,14 @@ export async function listFoodPlaces(): Promise<FoodPlace[]> {
 
 async function uploadFoodPhotoFile(file: File, user: User, index = 0): Promise<string> {
   const client = ensureSupabase();
-  const storagePath = createFoodCoverPath(user, index);
-  const compressed = await compressImage(file);
+  const { blob, ext, contentType } = await compressFoodImage(file);
+  const storagePath = createFoodCoverPath(user, index, ext);
 
   const { error } = await client.storage
     .from(PHOTO_BUCKET)
-    .upload(storagePath, compressed, {
+    .upload(storagePath, blob, {
       cacheControl: "31536000",
-      contentType: "image/jpeg",
+      contentType,
       upsert: false,
     });
 

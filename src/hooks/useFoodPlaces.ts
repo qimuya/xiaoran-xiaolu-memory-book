@@ -8,6 +8,7 @@ import {
   incrementFoodVisitCount,
   listFoodPlaces,
   MAX_FOOD_PHOTOS,
+  preloadFoodImages,
   updateFoodPlace,
   updateFoodPlaceRatings,
 } from "../services/foodService";
@@ -171,6 +172,21 @@ export function useFoodPlaces(user: User | null, enabled: boolean) {
     try {
       const list = await listFoodPlaces();
       setPlaces(list);
+      // 拿到云端餐厅列表后，在浏览器空闲时静默预加载各店封面，进记忆小馆直接秒出图
+      const coverUrls = list.map((item) => item.coverImage).filter(Boolean);
+      if (coverUrls.length > 0) {
+        const runPreload = () => preloadFoodImages(coverUrls, 10);
+        const ric = (
+          window as Window & {
+            requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void;
+          }
+        ).requestIdleCallback;
+        if (typeof ric === "function") {
+          ric(runPreload, { timeout: 1200 });
+        } else {
+          window.setTimeout(runPreload, 220);
+        }
+      }
     } catch (err) {
       console.error("[FoodPlaces] load failed", err);
       setError(err instanceof Error ? err.message : "加载美食记录失败");

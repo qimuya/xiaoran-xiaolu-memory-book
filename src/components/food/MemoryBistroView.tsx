@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import type { FoodPlace } from "../../types";
 import { getCombinedRating } from "../../hooks/useFoodPlaces";
-import { MAX_FOOD_PHOTOS } from "../../services/foodService";
+import {
+  isFoodImageDecoded,
+  markFoodImageDecoded,
+  MAX_FOOD_PHOTOS,
+  preloadFoodImages,
+} from "../../services/foodService";
 import { getAmapUrl, getCuisineEmoji } from "./foodConstants";
 import {
   getRatingPendingInfo,
@@ -22,6 +27,59 @@ interface MemoryBistroViewProps {
 function getPlacePhotos(place: FoodPlace): string[] {
   if (place.photos && place.photos.length > 0) return place.photos;
   return place.coverImage ? [place.coverImage] : [];
+}
+
+/** 拍立得温柔显影图片：缓存已就绪时 0 延迟秒显；首次加载时显示暖粉流光骨架，解码完成后柔和显影淡入 */
+function PolaroidDevelopingImg({
+  src,
+  alt,
+  compact = false,
+  lazy = false,
+}: {
+  src: string;
+  alt: string;
+  compact?: boolean;
+  lazy?: boolean;
+}) {
+  const [ready, setReady] = useState(() => isFoodImageDecoded(src));
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    if (isFoodImageDecoded(src)) {
+      setReady(true);
+      return;
+    }
+    const el = imgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      markFoodImageDecoded(src);
+      setReady(true);
+      return;
+    }
+    setReady(false);
+  }, [src]);
+
+  return (
+    <span className={`bistro-dev-wrap${ready ? " is-ready" : ""}${compact ? " is-compact" : ""}`}>
+      {!ready ? (
+        <span className="bistro-dev-shimmer" aria-hidden="true">
+          {!compact ? <small>✨ 拍立得显影中…</small> : null}
+        </span>
+      ) : null}
+      <img
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        loading={lazy ? "lazy" : "eager"}
+        decoding="async"
+        className={`bistro-dev-img${ready ? " is-ready" : ""}`}
+        onLoad={() => {
+          markFoodImageDecoded(src);
+          setReady(true);
+        }}
+        onError={() => setReady(true)}
+      />
+    </span>
+  );
 }
 
 const BOOKMARK_COLORS = [
@@ -329,6 +387,19 @@ export function MemoryBistroView({
   }, []);
 
   const current = filtered[pageIdx] ?? null;
+
+  // 自动后台预热当前页的全部多图 + 上一页与下一页的封面，做到翻页和切图零等待！
+  useEffect(() => {
+    if (!current || !filtered.length) return;
+    const prevPlace = filtered[(pageIdx - 1 + filtered.length) % filtered.length];
+    const nextPlace = filtered[(pageIdx + 1) % filtered.length];
+    const urls = [
+      ...getPlacePhotos(current),
+      ...(nextPlace && nextPlace.id !== current.id ? getPlacePhotos(nextPlace).slice(0, 2) : []),
+      ...(prevPlace && prevPlace.id !== current.id ? getPlacePhotos(prevPlace).slice(0, 1) : []),
+    ];
+    preloadFoodImages(urls, 10);
+  }, [current, filtered, pageIdx]);
 
   const finishFlip = useCallback(() => {
     if (flipTimerRef.current !== null) {
@@ -664,7 +735,7 @@ export function MemoryBistroView({
                 <div className="bistro-polaroid-photo" style={{ height: 175, position: "relative" }}>
                   {placePhotos[0] ? (
                     <>
-                      <img src={placePhotos[0]} alt={place.name} loading="lazy" />
+                      <PolaroidDevelopingImg src={placePhotos[0]} alt={place.name} lazy />
                       {placePhotos.length > 1 ? (
                         <span className="bistro-wall-count-badge">📷 {placePhotos.length}</span>
                       ) : null}
@@ -759,12 +830,15 @@ export function MemoryBistroView({
                           aria-label={`查看「${place.name}」第 ${activePhotoIdx + 1} 张高清大图`}
                           onClick={() => setLightboxState({ place, index: activePhotoIdx })}
                         >
-                          <img src={activePhotoUrl} alt={`${place.name} 实拍 ${activePhotoIdx + 1}`} />
+                          <PolaroidDevelopingImg
+                            src={activePhotoUrl}
+                            alt={`${place.name} 实拍 ${activePhotoIdx + 1}`}
+                          />
                           <span className="bistro-photo-hover-pill">🔍 点击查看大图</span>
                         </button>
                       ) : (
                         <div className="bistro-polaroid-photo">
-                          <img src={activePhotoUrl} alt={place.name} />
+                          <img src={activePhotoUrl} alt={place.name} decoding="async" />
                         </div>
                       )}
 
@@ -867,7 +941,12 @@ export function MemoryBistroView({
                         aria-label={`切换到第 ${idx + 1} 张照片`}
                         onClick={() => (interactive ? setActivePhotoIdx(place.id, idx) : undefined)}
                       >
-                        <img src={url} alt={`${place.name} 缩略图 ${idx + 1}`} loading="lazy" />
+                        <PolaroidDevelopingImg
+                          src={url}
+                          alt={`${place.name} 缩略图 ${idx + 1}`}
+                          compact
+                          lazy
+                        />
                       </button>
                     ))}
                     {interactive && canAddMore ? (

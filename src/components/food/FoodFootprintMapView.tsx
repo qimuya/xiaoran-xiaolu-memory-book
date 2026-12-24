@@ -64,7 +64,7 @@ export function FoodFootprintMapView({
   const [scope, setScope] = useState<MapScope>("city");
   const [filter, setFilter] = useState<MapFilter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [showRoutes, setShowRoutes] = useState(true);
+  const [showRoutes, setShowRoutes] = useState(false);
   const [pocketOpen, setPocketOpen] = useState(false);
   const [tileNotice, setTileNotice] = useState("");
 
