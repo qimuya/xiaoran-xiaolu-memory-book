@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import type { FoodPlace } from "../../types";
 import { getCombinedRating } from "../../hooks/useFoodPlaces";
 import { MAX_FOOD_PHOTOS } from "../../services/foodService";
@@ -217,6 +217,8 @@ export function MemoryBistroView({
   const [bumping, setBumping] = useState(false);
   const [ratingBusyKey, setRatingBusyKey] = useState<string | null>(null);
   const [uploadingCoverId, setUploadingCoverId] = useState<string | null>(null);
+  const [dragOverPlaceId, setDragOverPlaceId] = useState<string | null>(null);
+  const polaroidDragDepthRef = useRef(0);
   const [photoIdxMap, setPhotoIdxMap] = useState<Record<string, number>>({});
   const [lightboxState, setLightboxState] = useState<{ place: FoodPlace; index: number } | null>(null);
   const [activeStickerId, setActiveStickerId] = useState<string | null>(null);
@@ -453,23 +455,65 @@ export function MemoryBistroView({
     }
   };
 
-  const handleQuickPhotosChange = async (
-    place: FoodPlace,
-    e: ChangeEvent<HTMLInputElement>,
-  ) => {
-    const files = Array.from(e.target.files || []);
-    e.target.value = "";
-    if (!files.length || uploadingCoverId) return;
+  const uploadQuickPhotos = async (place: FoodPlace, rawFiles: File[]) => {
+    const imageFiles = rawFiles.filter(
+      (f) =>
+        f.type.startsWith("image/") ||
+        /\.(jpe?g|png|webp|gif|bmp|avif|heic)$/i.test(f.name),
+    );
+    if (!imageFiles.length || uploadingCoverId) return;
     const prevCount = getPlacePhotos(place).length;
     setUploadingCoverId(place.id);
     try {
-      await onUploadPhotos(place, files);
+      await onUploadPhotos(place, imageFiles);
       // 自动跳到刚刚新贴入的第一张照片，立刻看到成果！
       setActivePhotoIdx(place.id, prevCount);
     } catch {
       // 错误提示已由父层 onGlobalToast 展示
     } finally {
       setUploadingCoverId((cur) => (cur === place.id ? null : cur));
+    }
+  };
+
+  const handleQuickPhotosChange = async (
+    place: FoodPlace,
+    e: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    await uploadQuickPhotos(place, files);
+  };
+
+  const handlePolaroidDragEnter = (place: FoodPlace, e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    polaroidDragDepthRef.current += 1;
+    setDragOverPlaceId(place.id);
+  };
+
+  const handlePolaroidDragOver = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+  };
+
+  const handlePolaroidDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    polaroidDragDepthRef.current = Math.max(0, polaroidDragDepthRef.current - 1);
+    if (polaroidDragDepthRef.current === 0) {
+      setDragOverPlaceId(null);
+    }
+  };
+
+  const handlePolaroidDrop = (place: FoodPlace, e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    polaroidDragDepthRef.current = 0;
+    setDragOverPlaceId(null);
+    const files = Array.from(e.dataTransfer?.files || []);
+    if (files.length > 0) {
+      void uploadQuickPhotos(place, files);
     }
   };
 
@@ -692,8 +736,19 @@ export function MemoryBistroView({
                   </span>
                 </div>
 
-                <div className={`bistro-polaroid${hasMulti ? " has-stack" : ""}`}>
+                <div
+                  className={`bistro-polaroid${hasMulti ? " has-stack" : ""}${interactive && dragOverPlaceId === place.id ? " is-dragover" : ""}`}
+                  onDragEnter={interactive ? (e) => handlePolaroidDragEnter(place, e) : undefined}
+                  onDragOver={interactive ? handlePolaroidDragOver : undefined}
+                  onDragLeave={interactive ? handlePolaroidDragLeave : undefined}
+                  onDrop={interactive ? (e) => handlePolaroidDrop(place, e) : undefined}
+                >
                   <div className="bistro-tape" />
+                  {interactive && dragOverPlaceId === place.id ? (
+                    <div className="bistro-polaroid-drop-mask">
+                      <span>📥 松开鼠标，把美照直接贴进手账本！</span>
+                    </div>
+                  ) : null}
                   {activePhotoUrl ? (
                     <div className="bistro-photo-stage">
                       {interactive ? (

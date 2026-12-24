@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { FoodInput, FoodPlace, FoodStatus, FoodTier } from "../../types";
@@ -345,6 +345,8 @@ export function FoodPlaceModal({
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const dragDepthRef = useRef(0);
   const createdObjectUrlsRef = useRef<string[]>([]);
 
   useEffect(() => {
@@ -354,31 +356,99 @@ export function FoodPlaceModal({
     };
   }, []);
 
+  const appendIncomingFiles = useCallback((rawFiles: File[]) => {
+    const imageFiles = rawFiles.filter(
+      (f) =>
+        f.type.startsWith("image/") ||
+        /\.(jpe?g|png|webp|gif|bmp|avif|heic)$/i.test(f.name),
+    );
+    if (!imageFiles.length) {
+      if (rawFiles.length > 0) {
+        setSubmitError("请拖入图片文件（支持 JPG / PNG / WebP 等常见图片格式）~");
+      }
+      return;
+    }
+
+    setPhotoDrafts((prev) => {
+      const remain = Math.max(0, MAX_FOOD_PHOTOS - prev.length);
+      if (remain === 0) {
+        setSubmitError(`每家店最多可上传 ${MAX_FOOD_PHOTOS} 张美食照片哦~`);
+        return prev;
+      }
+      const picked = imageFiles.slice(0, remain);
+      const additions: PhotoDraft[] = picked.map((file, idx) => {
+        const objUrl = URL.createObjectURL(file);
+        createdObjectUrlsRef.current.push(objUrl);
+        return {
+          kind: "new",
+          id: `new-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          file,
+          url: objUrl,
+        };
+      });
+      if (imageFiles.length > remain) {
+        setSubmitError(`已自动添加前 ${remain} 张（单店上限 ${MAX_FOOD_PHOTOS} 张）。`);
+      } else {
+        setSubmitError(null);
+      }
+      return [...prev, ...additions];
+    });
+  }, []);
+
+  // 支持 Ctrl + V 直接粘贴剪贴板图片进相册（不影响正常文本粘贴）
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const items = Array.from(e.clipboardData?.items || []);
+      const files = items
+        .filter((it) => it.kind === "file" && it.type.startsWith("image/"))
+        .map((it) => it.getAsFile())
+        .filter((f): f is File => Boolean(f));
+      if (files.length > 0) {
+        e.preventDefault();
+        appendIncomingFiles(files);
+      }
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [appendIncomingFiles]);
+
   const handleFilesChange = (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     e.target.value = "";
     if (!files.length) return;
-    const remain = Math.max(0, MAX_FOOD_PHOTOS - photoDrafts.length);
-    if (remain === 0) {
-      setSubmitError(`每家店最多可上传 ${MAX_FOOD_PHOTOS} 张美食照片哦~`);
-      return;
+    appendIncomingFiles(files);
+  };
+
+  const handleDropZoneDragEnter = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current += 1;
+    setIsDraggingFiles(true);
+  };
+
+  const handleDropZoneDragOver = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+  };
+
+  const handleDropZoneDragLeave = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDraggingFiles(false);
     }
-    const picked = files.slice(0, remain);
-    const additions: PhotoDraft[] = picked.map((file, idx) => {
-      const objUrl = URL.createObjectURL(file);
-      createdObjectUrlsRef.current.push(objUrl);
-      return {
-        kind: "new",
-        id: `new-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
-        file,
-        url: objUrl,
-      };
-    });
-    setPhotoDrafts((prev) => [...prev, ...additions]);
-    if (files.length > remain) {
-      setSubmitError(`已自动添加前 ${remain} 张（单店上限 ${MAX_FOOD_PHOTOS} 张）。`);
-    } else {
-      setSubmitError(null);
+  };
+
+  const handleDropZoneDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current = 0;
+    setIsDraggingFiles(false);
+    const files = Array.from(e.dataTransfer?.files || []);
+    if (files.length > 0) {
+      appendIncomingFiles(files);
     }
   };
 
@@ -721,36 +791,50 @@ export function FoodPlaceModal({
                 ) : null}
               </div>
 
-              {photoDrafts.length > 0 ? (
-                <div className="sg-photo-draft-grid">
-                  {photoDrafts.map((item, idx) => (
-                    <div key={item.id} className={`sg-photo-draft-card${idx === 0 ? " is-cover" : ""}`}>
-                      <img src={item.url} alt={`美食照片 ${idx + 1}`} />
-                      {idx === 0 ? (
-                        <span className="sg-photo-cover-badge">封面</span>
-                      ) : item.kind === "existing" ? (
+              <div
+                className={`sg-photo-dropzone${isDraggingFiles ? " is-dragover" : ""}`}
+                onDragEnter={handleDropZoneDragEnter}
+                onDragOver={handleDropZoneDragOver}
+                onDragLeave={handleDropZoneDragLeave}
+                onDrop={handleDropZoneDrop}
+              >
+                {photoDrafts.length > 0 ? (
+                  <div className="sg-photo-draft-grid">
+                    {photoDrafts.map((item, idx) => (
+                      <div key={item.id} className={`sg-photo-draft-card${idx === 0 ? " is-cover" : ""}`}>
+                        <img src={item.url} alt={`美食照片 ${idx + 1}`} />
+                        {idx === 0 ? (
+                          <span className="sg-photo-cover-badge">封面</span>
+                        ) : item.kind === "existing" ? (
+                          <button
+                            type="button"
+                            className="sg-photo-set-cover-btn"
+                            onClick={() => handleSetDraftCover(item.id)}
+                          >
+                            设封面
+                          </button>
+                        ) : null}
                         <button
                           type="button"
-                          className="sg-photo-set-cover-btn"
-                          onClick={() => handleSetDraftCover(item.id)}
+                          className="sg-photo-remove-btn"
+                          aria-label="删除这张照片"
+                          onClick={() => handleRemoveDraft(item.id)}
                         >
-                          设封面
+                          ✕
                         </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        className="sg-photo-remove-btn"
-                        aria-label="删除这张照片"
-                        onClick={() => handleRemoveDraft(item.id)}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+
+                <div className="sg-dropzone-hint">
+                  {isDraggingFiles
+                    ? "✨ 松开鼠标，即可把照片放进美食相册！"
+                    : photoDrafts.length > 0
+                      ? "📂 还可以直接从文件夹把更多图片拖到这里，或 Ctrl+V 粘贴图片~"
+                      : "📂 直接把文件夹里的 1 张或多张图片拖进来（也支持点右上角选择或 Ctrl+V 粘贴）"}
                 </div>
-              ) : (
-                <small style={{ opacity: 0.72 }}>支持一次多选 JPG / PNG / WebP，自动压缩上传，第 1 张默认作为手账封面。</small>
-              )}
+              </div>
             </div>
           </div>
 
