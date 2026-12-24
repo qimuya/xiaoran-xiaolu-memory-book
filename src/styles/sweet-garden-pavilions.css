@@ -68,25 +68,137 @@
 }
 
 /* ==========================================================================
-   1. 🍲 记忆小馆：暖灯实木餐桌 + 实体 3D 翻页拍立得手账本
+   1. 🍲 记忆小馆：🍓 草莓奶霜格纹手账书桌（白昼明媚可爱 · 星辰薰衣草梦幻）
    ========================================================================== */
 .sg-room-shell.room-memory {
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(255, 206, 134, 0.28), transparent 62%),
+  background-color: #fdebe7;
+  background-image:
+    radial-gradient(circle at 12% 14%, rgba(255, 255, 255, 0.72), transparent 36%),
+    radial-gradient(circle at 88% 18%, rgba(255, 232, 240, 0.74), transparent 38%),
+    radial-gradient(circle at 50% 0%, rgba(255, 250, 234, 0.8), transparent 54%),
+    radial-gradient(circle at 16% 88%, rgba(255, 224, 212, 0.56), transparent 36%),
+    radial-gradient(circle at 86% 86%, rgba(255, 214, 230, 0.58), transparent 36%),
     repeating-linear-gradient(
       90deg,
-      rgba(255, 255, 255, 0.018) 0px,
-      rgba(255, 255, 255, 0.018) 2px,
-      transparent 2px,
-      transparent 28px
+      rgba(244, 152, 174, 0.14) 0px,
+      rgba(244, 152, 174, 0.14) 22px,
+      transparent 22px,
+      transparent 44px
     ),
-    linear-gradient(160deg, #4b2f24 0%, #38211a 48%, #2a1813 100%);
-  border: 2px solid rgba(255, 214, 162, 0.35);
-  color: #fff4e6;
+    repeating-linear-gradient(
+      0deg,
+      rgba(244, 152, 174, 0.14) 0px,
+      rgba(244, 152, 174, 0.14) 22px,
+      transparent 22px,
+      transparent 44px
+    ),
+    linear-gradient(155deg, #fff6f2 0%, #fde6ea 52%, #fae2d8 100%);
+  border: 3px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 32px 86px rgba(84, 34, 46, 0.34),
+    inset 0 0 0 2px rgba(244, 168, 188, 0.45);
+  color: #5b342e;
+}
+
+.sg-room-shell.room-memory .sg-room-topbar {
+  border-bottom: 1px dashed rgba(214, 134, 150, 0.38);
 }
 
 .sg-room-shell.room-memory .sg-room-brand h2 {
+  color: #5a2f2c !important;
+}
+
+.sg-room-shell.room-memory .sg-room-brand p {
+  color: #8a5652 !important;
+  opacity: 0.95;
+}
+
+.sg-room-shell.room-memory .sg-pill-btn {
+  background: rgba(255, 255, 255, 0.88) !important;
+  border-color: rgba(236, 166, 182, 0.65) !important;
+  color: #5c3430 !important;
+  box-shadow: 0 6px 16px rgba(154, 78, 96, 0.12);
+}
+
+.sg-room-shell.room-memory .sg-pill-btn:hover {
+  background: #ffffff !important;
+  border-color: #ef82a0 !important;
+}
+
+.sg-room-shell.room-memory .sg-chip:not(.is-active):not(.is-pending-hint) {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(232, 168, 182, 0.56);
+  color: #643934;
+}
+
+.sg-room-shell.room-memory .bistro-search {
+  border: 1.5px solid rgba(234, 166, 182, 0.62);
+  background: rgba(255, 255, 255, 0.88);
+  color: #56312d;
+  box-shadow: 0 4px 12px rgba(164, 86, 104, 0.08);
+}
+
+.sg-room-shell.room-memory .bistro-search::placeholder {
+  color: rgba(138, 86, 82, 0.62);
+}
+
+/* 璀璨星辰主题：薰衣草星夜格纹桌布 + 暖黄小台灯光晕 */
+.sg-root.is-night .sg-room-shell.room-memory {
+  background-color: #252046;
+  background-image:
+    radial-gradient(circle at 14% 16%, rgba(186, 148, 255, 0.22), transparent 36%),
+    radial-gradient(circle at 86% 18%, rgba(255, 168, 206, 0.18), transparent 38%),
+    radial-gradient(circle at 50% 0%, rgba(255, 218, 152, 0.24), transparent 56%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 224, 246, 0.05) 0px,
+      rgba(255, 224, 246, 0.05) 22px,
+      transparent 22px,
+      transparent 44px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 224, 246, 0.05) 0px,
+      rgba(255, 224, 246, 0.05) 22px,
+      transparent 22px,
+      transparent 44px
+    ),
+    linear-gradient(160deg, #32295c 0%, #241e47 52%, #1b1738 100%);
+  border: 2px solid rgba(255, 220, 178, 0.38);
+  box-shadow:
+    0 32px 92px rgba(10, 8, 28, 0.65),
+    inset 0 0 0 2px rgba(255, 220, 184, 0.18);
+  color: #fff4e8;
+}
+
+.sg-root.is-night .sg-room-shell.room-memory .sg-room-brand h2 {
   color: #fff2de !important;
+}
+
+.sg-root.is-night .sg-room-shell.room-memory .sg-room-brand p {
+  color: rgba(255, 236, 218, 0.8) !important;
+}
+
+.sg-root.is-night .sg-room-shell.room-memory .sg-pill-btn {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 222, 182, 0.34) !important;
+  color: #fff5e6 !important;
+}
+
+.sg-root.is-night .sg-room-shell.room-memory .sg-chip:not(.is-active):not(.is-pending-hint) {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 220, 184, 0.26);
+  color: #fff3e4;
+}
+
+.sg-root.is-night .sg-room-shell.room-memory .bistro-search {
+  border-color: rgba(255, 216, 172, 0.36);
+  background: rgba(255, 245, 236, 0.12);
+  color: #fff5e8;
+}
+
+.sg-root.is-night .sg-room-shell.room-memory .bistro-search::placeholder {
+  color: rgba(255, 236, 214, 0.6);
 }
 
 .bistro-stage {
@@ -99,6 +211,14 @@
   padding: 6px 28px 22px;
   overflow: hidden;
   gap: 14px;
+}
+
+.bistro-bar,
+.bistro-book-wrap,
+.bistro-wall,
+.bistro-stage .story-nav-row {
+  position: relative;
+  z-index: 4;
 }
 
 /* 顶部极简手账工具条 */
@@ -133,7 +253,7 @@
   height: min(630px, 71vh);
   display: flex;
   align-items: center;
-  perspective: 1800px;
+  perspective: 1400px;
 }
 
 .bistro-book {
@@ -145,6 +265,7 @@
   border-radius: 20px;
   padding: 14px;
   background: linear-gradient(135deg, #8e4a3d 0%, #6f332c 50%, #5b2621 100%);
+  transform-style: preserve-3d;
   box-shadow:
     0 28px 60px rgba(14, 6, 4, 0.58),
     inset 0 2px 2px rgba(255, 224, 190, 0.34),
@@ -182,6 +303,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  contain: layout paint;
 }
 
 .bistro-page.left {
@@ -203,25 +325,209 @@
     linear-gradient(160deg, #fffaf0, #f8ecdc);
 }
 
-/* 3D 翻页动效 */
-.bistro-book.flip-next .bistro-page.right {
+/* 3D 真实双面活页翻书动效（纯 GPU 单段连续旋转，0.58s 满帧丝滑） */
+.bistro-flip-sheet {
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  width: calc(50% - 14px);
+  z-index: 22;
+  transform-style: preserve-3d;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.bistro-flip-sheet.is-next {
+  left: 50%;
   transform-origin: left center;
-  animation: sgPageFlipNext 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: sgRealFlipNext 0.58s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
 }
 
-.bistro-book.flip-prev .bistro-page.left {
+.bistro-flip-sheet.is-prev {
+  left: 14px;
   transform-origin: right center;
-  animation: sgPageFlipPrev 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: sgRealFlipPrev 0.58s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
 }
 
-@keyframes sgPageFlipNext {
-  0% { transform: rotateY(-28deg); filter: brightness(0.92); }
-  100% { transform: rotateY(0deg); filter: brightness(1); }
+.bistro-flip-face {
+  position: absolute !important;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-shadow: 0 12px 26px rgba(42, 16, 18, 0.24);
+  contain: layout paint;
+  transform: translateZ(0);
 }
 
-@keyframes sgPageFlipPrev {
-  0% { transform: rotateY(28deg); filter: brightness(0.92); }
-  100% { transform: rotateY(0deg); filter: brightness(1); }
+.bistro-flip-face.back {
+  transform: rotateY(180deg) translateZ(0);
+}
+
+/* 翻页越过书脊时的轻量化折纸高光与扫影（纯 opacity GPU 合成） */
+.bistro-flip-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+  background: linear-gradient(
+    90deg,
+    rgba(56, 24, 18, 0.26) 0%,
+    rgba(255, 252, 242, 0.44) 48%,
+    rgba(56, 24, 18, 0.18) 100%
+  );
+  animation: sgFlipSheenSweep 0.58s ease-in-out forwards;
+}
+
+@keyframes sgRealFlipNext {
+  from {
+    transform: translateZ(4px) rotateY(0deg);
+  }
+  to {
+    transform: translateZ(4px) rotateY(-180deg);
+  }
+}
+
+@keyframes sgRealFlipPrev {
+  from {
+    transform: translateZ(4px) rotateY(0deg);
+  }
+  to {
+    transform: translateZ(4px) rotateY(180deg);
+  }
+}
+
+@keyframes sgFlipSheenSweep {
+  0% {
+    opacity: 0;
+  }
+  48% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* 翻页时底层书页轻柔接收纸页扫影（纯 opacity 合成） */
+.bistro-book.flipping-next .bistro-page.right::before,
+.bistro-book.flipping-prev .bistro-page.left::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  will-change: opacity;
+  background: linear-gradient(90deg, rgba(48, 20, 16, 0.34) 0%, rgba(48, 20, 16, 0.12) 42%, transparent 76%);
+  animation: sgUnderShadowFade 0.58s ease-out forwards;
+}
+
+.bistro-book.flipping-prev .bistro-page.left::before {
+  background: linear-gradient(270deg, rgba(48, 20, 16, 0.34) 0%, rgba(48, 20, 16, 0.12) 42%, transparent 76%);
+}
+
+@keyframes sgUnderShadowFade {
+  0% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+/* 纸页左下 / 右下实体微卷折角翻页按钮 */
+.sg-root .bistro-corner-curl {
+  position: absolute;
+  bottom: 0;
+  width: 46px;
+  height: 46px;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  cursor: pointer;
+  z-index: 9;
+  overflow: hidden;
+  transition: width 0.24s ease, height 0.24s ease;
+}
+
+.sg-root .bistro-corner-curl.is-next {
+  right: 0;
+  border-radius: 0 0 12px 0;
+}
+
+.sg-root .bistro-corner-curl.is-prev {
+  left: 0;
+  border-radius: 0 0 0 12px;
+}
+
+.sg-root .bistro-corner-curl::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transition: transform 0.24s ease, opacity 0.24s ease;
+}
+
+.sg-root .bistro-corner-curl.is-next::before {
+  background: linear-gradient(
+    315deg,
+    rgba(130, 82, 58, 0.22) 0%,
+    rgba(130, 82, 58, 0.22) 45%,
+    #fffdf8 48%,
+    #ead7c0 60%,
+    transparent 62%
+  );
+  opacity: 0.72;
+}
+
+.sg-root .bistro-corner-curl.is-prev::before {
+  background: linear-gradient(
+    45deg,
+    rgba(130, 82, 58, 0.22) 0%,
+    rgba(130, 82, 58, 0.22) 45%,
+    #fffdf8 48%,
+    #ead7c0 60%,
+    transparent 62%
+  );
+  opacity: 0.72;
+}
+
+.sg-root .bistro-corner-curl:hover {
+  width: 64px;
+  height: 64px;
+  background: transparent !important;
+}
+
+.sg-root .bistro-corner-curl:hover::before {
+  opacity: 1;
+}
+
+/* 翻页过书脊扬起的柔光樱花金尘 */
+.bistro-flip-sparks {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  z-index: 18;
+  pointer-events: none;
+}
+
+.bistro-flip-spark {
+  position: absolute;
+  font-size: 16px;
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: sgFlipSparkFloat 0.58s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes sgFlipSparkFloat {
+  0% {
+    opacity: 0;
+    transform: translate(0, 10px) scale(0.4) rotate(0deg);
+  }
+  30% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--sx, 16px), var(--sy, -48px)) scale(1.08) rotate(36deg);
+  }
 }
 
 /* 左侧实体和纸胶带拍立得 */
@@ -1075,6 +1381,11 @@
   .bistro-bookmarks {
     display: none;
   }
+  .bistro-flip-sheet {
+    left: 14px !important;
+    width: calc(100% - 28px) !important;
+    transform-origin: left center !important;
+  }
   .rank-podium-stage {
     grid-template-columns: 1fr;
   }
@@ -1221,4 +1532,927 @@
 .sg-poi-city-tag.is-local {
   background: linear-gradient(135deg, #f37f9b, #f4a274);
   color: #fff;
+}
+
+/* ==========================================================================
+   6. 美食足迹口袋清单高对比度修复（深蓝抽屉内白天/星夜统一深底亮字）
+   ========================================================================== */
+.sg-root .atlas-pocket-drawer .sg-map-item {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(232, 198, 134, 0.26) !important;
+  color: #fff7e8 !important;
+  box-shadow: none !important;
+}
+
+.sg-root .atlas-pocket-drawer .sg-map-item:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-color: rgba(248, 206, 136, 0.56) !important;
+  color: #ffffff !important;
+}
+
+.sg-root .atlas-pocket-drawer .sg-map-item.is-selected {
+  background: linear-gradient(135deg, rgba(240, 122, 154, 0.36), rgba(242, 168, 114, 0.28)) !important;
+  border-color: #f9a8c0 !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 18px rgba(240, 122, 154, 0.26) !important;
+}
+
+.sg-root .atlas-pocket-drawer .sg-map-item strong {
+  color: #fff9ee !important;
+  font-weight: 700;
+}
+
+.sg-root .atlas-pocket-drawer .sg-map-item small {
+  color: rgba(255, 238, 210, 0.82) !important;
+}
+
+.atlas-pending-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fff8ea;
+  background: linear-gradient(135deg, #ef6d8c, #f29d5b);
+  box-shadow: 0 2px 8px rgba(239, 109, 140, 0.32);
+}
+
+.atlas-postcard-raters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+
+/* ==========================================================================
+   7. 表单错误提示与外置「⭐ 双人打分板」交互星条系统
+   ========================================================================== */
+.sg-form-error {
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: rgba(226, 68, 98, 0.14);
+  border: 1.5px solid rgba(226, 68, 98, 0.55);
+  color: #b42646;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.sg-root.is-night .sg-form-error {
+  background: rgba(235, 86, 118, 0.2);
+  border-color: rgba(255, 132, 160, 0.65);
+  color: #ffd0dc;
+}
+
+.sg-rating-redirect-tip {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(255, 241, 218, 0.82), rgba(255, 229, 238, 0.72));
+  border: 1px dashed rgba(232, 138, 158, 0.6);
+  color: #6b3f36;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.sg-root.is-night .sg-rating-redirect-tip {
+  background: rgba(255, 218, 162, 0.12);
+  border-color: rgba(255, 212, 148, 0.42);
+  color: #ffeccf;
+}
+
+/* 醒目待打分呼吸光点与大厅提示胶囊 */
+.sg-pending-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff4f7b;
+  box-shadow: 0 0 0 3px rgba(255, 79, 123, 0.28);
+  animation: sgPendingPulse 1.8s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+@keyframes sgPendingPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 2px rgba(255, 79, 123, 0.32);
+  }
+  50% {
+    transform: scale(1.18);
+    box-shadow: 0 0 0 6px rgba(255, 79, 123, 0.08);
+  }
+}
+
+.sg-cta-btn.sg-pending-alert-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: linear-gradient(135deg, #ff9a5a 0%, #f15d87 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 236, 198, 0.65) !important;
+  box-shadow: 0 10px 24px rgba(241, 93, 135, 0.36);
+}
+
+.sg-cta-btn.sg-pending-alert-btn .sg-pending-dot {
+  background: #fff6c2;
+  box-shadow: 0 0 0 3px rgba(255, 246, 194, 0.35);
+}
+
+.sg-chip.is-pending-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: rgba(242, 108, 142, 0.65) !important;
+  background: rgba(255, 234, 240, 0.92) !important;
+  color: #b43456 !important;
+  font-weight: 700;
+}
+
+.sg-root.is-night .sg-chip.is-pending-hint {
+  background: rgba(242, 108, 142, 0.24) !important;
+  color: #ffd4e0 !important;
+}
+
+/* 通用可点击双人打分卡（InlineStarRater） */
+.sg-rater-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 252, 246, 0.92);
+  border: 1.5px solid rgba(230, 190, 174, 0.58);
+  color: #4f312a;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.sg-rater-card.is-missing {
+  background: linear-gradient(145deg, #fff6f2 0%, #fff0f5 100%);
+  border: 1.5px dashed #ef7b9b;
+  box-shadow: 0 6px 16px rgba(239, 123, 155, 0.14);
+}
+
+.sg-rater-card.is-compact {
+  padding: 7px 9px;
+  border-radius: 11px;
+  gap: 4px;
+}
+
+.sg-rater-card.is-dark {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 224, 172, 0.26);
+  color: #fff6e6;
+}
+
+.sg-rater-card.is-dark.is-missing {
+  background: rgba(244, 118, 152, 0.16);
+  border-color: rgba(255, 162, 186, 0.72);
+}
+
+.sg-root.is-night .sg-rating-board-modal .sg-rater-card {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 224, 178, 0.22);
+  color: #fff5e6;
+}
+
+.sg-root.is-night .sg-rating-board-modal .sg-rater-card.is-missing {
+  background: rgba(244, 118, 152, 0.16);
+  border-color: rgba(255, 162, 186, 0.68);
+}
+
+.sg-rater-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sg-rater-who {
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.sg-rater-card.is-compact .sg-rater-who {
+  font-size: 11.5px;
+}
+
+.sg-rated-score {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #d97a26;
+}
+
+.sg-rater-card.is-dark .sg-rated-score,
+.sg-root.is-night .sg-rating-board-modal .sg-rated-score {
+  color: #ffd57a;
+}
+
+.sg-pending-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #c22e56;
+  background: rgba(255, 108, 146, 0.16);
+  border: 1px solid rgba(244, 108, 146, 0.36);
+}
+
+.sg-rater-card.is-dark .sg-pending-pill,
+.sg-root.is-night .sg-rating-board-modal .sg-pending-pill {
+  color: #ffd5e0;
+  background: rgba(255, 108, 146, 0.28);
+  border-color: rgba(255, 158, 184, 0.55);
+}
+
+.sg-done-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #367856;
+  background: rgba(114, 212, 158, 0.2);
+}
+
+.sg-root.is-night .sg-done-pill {
+  color: #b6f5cf;
+  background: rgba(114, 212, 158, 0.22);
+}
+
+.sg-rater-stars {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.sg-root .sg-rater-star {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  padding: 0 2px !important;
+  margin: 0 !important;
+  font-size: 22px;
+  line-height: 1.1;
+  color: rgba(182, 146, 134, 0.36) !important;
+  cursor: pointer;
+  transition: transform 0.15s ease, color 0.15s ease, filter 0.15s ease;
+}
+
+.sg-root .sg-rater-card.is-compact .sg-rater-star {
+  font-size: 17px;
+  padding: 0 1px !important;
+}
+
+.sg-root .sg-rater-card.is-dark .sg-rater-star,
+.sg-root.is-night .sg-rating-board-modal .sg-rater-star {
+  color: rgba(255, 232, 200, 0.28) !important;
+}
+
+.sg-root .sg-rater-star.is-lit {
+  color: #f6a623 !important;
+  filter: drop-shadow(0 2px 5px rgba(246, 166, 35, 0.36));
+}
+
+.sg-root .sg-rater-star:hover,
+.sg-root .sg-rater-star.is-hover {
+  transform: scale(1.22);
+  color: #ffb838 !important;
+  background: transparent !important;
+}
+
+.sg-root .sg-rater-star:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+/* 独立「双人打分板」弹窗 */
+.sg-rating-board-modal {
+  width: min(860px, 94vw);
+  max-height: 86vh;
+  border-radius: 26px;
+  background: linear-gradient(165deg, #fffbf6 0%, #fff2f5 100%);
+  border: 2px solid rgba(238, 184, 188, 0.72);
+  color: #4f312b;
+  box-shadow: 0 30px 90px rgba(34, 16, 32, 0.42);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sg-root.is-night .sg-rating-board-modal {
+  background: linear-gradient(165deg, #25224c 0%, #1c193b 100%);
+  border-color: rgba(255, 218, 168, 0.35);
+  color: #fff4e6;
+}
+
+.sg-rating-board-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 24px;
+  border-bottom: 1px solid rgba(224, 184, 186, 0.3);
+}
+
+.sg-rating-board-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 24px 24px;
+}
+
+.sg-rating-board-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sg-rating-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1.5px solid rgba(232, 192, 194, 0.52);
+  box-shadow: 0 8px 22px rgba(84, 42, 52, 0.07);
+}
+
+.sg-rating-row.is-pending {
+  border-left: 5px solid #f06d91;
+  background: linear-gradient(135deg, rgba(255, 252, 248, 0.96), rgba(255, 242, 246, 0.92));
+}
+
+.sg-root.is-night .sg-rating-row {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 224, 180, 0.18);
+}
+
+.sg-root.is-night .sg-rating-row.is-pending {
+  border-left: 5px solid #ff87a8;
+  background: linear-gradient(135deg, rgba(255, 135, 168, 0.14), rgba(255, 255, 255, 0.06));
+}
+
+.sg-rating-row-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.sg-rating-thumb {
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, #ffe7ef, #fff1da);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+}
+
+.sg-rating-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sg-rating-title-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 15.5px;
+}
+
+.sg-rating-meta-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  font-size: 12px;
+  opacity: 0.78;
+}
+
+.sg-root .sg-inline-link-btn {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 4px !important;
+  min-height: 0 !important;
+  font-size: 12px;
+  font-weight: 700;
+  color: #d95d7e !important;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.sg-root.is-night .sg-inline-link-btn {
+  color: #ffadc4 !important;
+}
+
+.sg-rating-row-pickers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(150px, 1fr));
+  gap: 10px;
+  flex: 0 1 340px;
+}
+
+/* 记忆小馆 & 赏味榜亭补充 */
+.bistro-pending-banner {
+  margin-top: 8px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: rgba(248, 126, 158, 0.14);
+  border: 1px dashed rgba(240, 108, 142, 0.5);
+  color: #a93255;
+  font-size: 12.5px;
+}
+
+.bistro-wall-rating-badges {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(182, 134, 126, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.bistro-mini-score {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6d473e;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(246, 186, 98, 0.18);
+}
+
+.bistro-mini-score.is-missing {
+  color: #c22e56;
+  background: rgba(255, 108, 146, 0.16);
+  border: 1px dashed rgba(242, 104, 142, 0.55);
+}
+
+.rank-inline-raters {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+
+/* 记忆小馆拍立得相框直点贴图 & 已贴图高清放大 */
+.sg-root .bistro-polaroid-photo.is-clickable {
+  cursor: pointer;
+  padding: 0 !important;
+  border: none !important;
+  margin: 0 !important;
+  box-shadow: none !important;
+  transition: filter 0.2s ease, box-shadow 0.2s ease;
+}
+
+.sg-root .bistro-polaroid-photo.is-zoomable {
+  cursor: zoom-in;
+}
+
+.sg-root .bistro-polaroid-photo.is-clickable:hover {
+  box-shadow: inset 0 0 0 2px rgba(240, 134, 164, 0.58) !important;
+}
+
+.bistro-photo-upload-cta {
+  margin-top: 4px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #b24362;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px dashed rgba(238, 126, 158, 0.72);
+  box-shadow: 0 4px 12px rgba(188, 92, 118, 0.14);
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.bistro-polaroid-photo.is-clickable:hover .bistro-photo-upload-cta {
+  transform: translateY(-2px);
+  background: #ffffff;
+}
+
+.bistro-photo-hover-pill {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translate(-50%, 6px);
+  padding: 5px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(34, 22, 32, 0.74);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.bistro-polaroid-photo.is-clickable:hover .bistro-photo-hover-pill {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.bistro-photo-uploading-mask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 246, 248, 0.86);
+  backdrop-filter: blur(4px);
+  color: #9e3d59;
+  font-size: 13.5px;
+  font-weight: 700;
+  z-index: 4;
+}
+
+/* 记忆小馆高清大图预览灯箱 */
+.bistro-lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(14, 10, 22, 0.86);
+  backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  animation: bistroLightboxFade 0.2s ease-out;
+}
+
+@keyframes bistroLightboxFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.bistro-lightbox-dialog {
+  position: relative;
+  max-width: min(92vw, 1360px);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  animation: bistroLightboxPop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes bistroLightboxPop {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.bistro-lightbox-img {
+  max-width: min(90vw, 1320px);
+  max-height: 80vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 16px;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.58);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.bistro-lightbox-caption {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 7px 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 240, 224, 0.24);
+  color: #fff7ec;
+  font-size: 13.5px;
+}
+
+.bistro-lightbox-caption span {
+  opacity: 0.78;
+  font-size: 12.5px;
+}
+
+.sg-root .bistro-lightbox-close {
+  position: absolute;
+  top: -14px;
+  right: -14px;
+  width: 38px;
+  height: 38px;
+  min-height: 38px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  border: 1.5px solid rgba(255, 244, 232, 0.45) !important;
+  background: rgba(28, 22, 40, 0.88) !important;
+  color: #fff !important;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+  transition: transform 0.18s ease, background 0.18s ease;
+}
+
+.sg-root .bistro-lightbox-close:hover {
+  transform: scale(1.08);
+  background: rgba(242, 108, 142, 0.92) !important;
+}
+
+/* ==========================================================================
+   8. 记忆小馆四周萌物贴纸（乌萨奇 / 吉伊三小只 / 正宗水豚噜噜 & 噜妹）
+   ========================================================================== */
+.bistro-desk-stickers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  overflow: hidden;
+}
+
+.sg-root .bistro-desk-sticker {
+  position: absolute;
+  pointer-events: auto;
+  background: transparent !important;
+  border: none !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  cursor: pointer;
+  transform: rotate(var(--st-tilt, 0deg));
+  animation: bistroStickerFloat 5.4s ease-in-out infinite;
+  animation-delay: var(--st-delay, 0s);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease;
+}
+
+.sg-root .bistro-desk-sticker:hover {
+  z-index: 9;
+  background: transparent !important;
+  filter: brightness(1.06);
+  transform: rotate(0deg) scale(1.08) translateY(-4px);
+}
+
+.sg-root .bistro-desk-sticker.is-poked {
+  z-index: 12;
+  animation: bistroStickerBounce 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes bistroStickerFloat {
+  0%, 100% {
+    transform: rotate(var(--st-tilt, 0deg)) translateY(0px);
+  }
+  50% {
+    transform: rotate(calc(var(--st-tilt, 0deg) + 1.8deg)) translateY(-5px);
+  }
+}
+
+@keyframes bistroStickerBounce {
+  0% { transform: rotate(var(--st-tilt, 0deg)) scale(1); }
+  30% { transform: rotate(-4deg) scale(1.16) translateY(-10px); }
+  62% { transform: rotate(3deg) scale(0.96) translateY(0px); }
+  100% { transform: rotate(var(--st-tilt, 0deg)) scale(1.04); }
+}
+
+/* 翻页进行中暂停四周贴纸悬浮循环，将 100% GPU 算力让给 3D 翻页 */
+.bistro-stage.is-flipping .bistro-desk-sticker {
+  animation-play-state: paused !important;
+}
+
+.bistro-desk-sticker.is-diecut img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 10px 18px rgba(24, 10, 8, 0.38));
+}
+
+.bistro-desk-sticker.is-card {
+  padding: 6px 6px 10px !important;
+  border-radius: 14px !important;
+  background: #fffdf9 !important;
+  box-shadow:
+    0 12px 26px rgba(24, 10, 8, 0.36),
+    0 2px 6px rgba(24, 10, 8, 0.2) !important;
+}
+
+.bistro-desk-sticker.is-card:hover {
+  background: #ffffff !important;
+}
+
+.bistro-desk-sticker.is-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 9px;
+}
+
+.bistro-sticker-tape {
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-3deg);
+  width: 52px;
+  height: 16px;
+  border-radius: 2px;
+  box-shadow: 0 2px 5px rgba(48, 22, 18, 0.18);
+  pointer-events: none;
+}
+
+.bistro-sticker-bubble {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 252, 246, 0.96);
+  border: 1.5px solid #f49ab4;
+  color: #5c3138;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 10px 24px rgba(24, 10, 18, 0.34);
+  pointer-events: none;
+  animation: bistroBubblePop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bistro-desk-sticker.slot-tl .bistro-sticker-bubble,
+.bistro-desk-sticker.slot-tr .bistro-sticker-bubble {
+  bottom: auto;
+  top: calc(100% + 8px);
+}
+
+.bistro-desk-sticker.slot-tl .bistro-sticker-bubble,
+.bistro-desk-sticker.slot-ml .bistro-sticker-bubble,
+.bistro-desk-sticker.slot-bl .bistro-sticker-bubble {
+  left: 0;
+  transform: none;
+}
+
+.bistro-desk-sticker.slot-tr .bistro-sticker-bubble,
+.bistro-desk-sticker.slot-mr .bistro-sticker-bubble,
+.bistro-desk-sticker.slot-br-top .bistro-sticker-bubble,
+.bistro-desk-sticker.slot-br .bistro-sticker-bubble {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+@keyframes bistroBubblePop {
+  from { opacity: 0; transform: translateY(6px) scale(0.86); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* 7 枚萌物贴纸的桌面四周留白槽位（大屏完美环绕手账本，绝不遮挡内容） */
+.bistro-desk-sticker.slot-tl {
+  left: 26px;
+  top: 78px;
+  width: 106px;
+}
+
+.bistro-desk-sticker.slot-ml {
+  left: 18px;
+  top: 41%;
+  width: 124px;
+}
+
+.bistro-desk-sticker.slot-bl {
+  left: 24px;
+  bottom: 26px;
+  width: 126px;
+}
+
+.bistro-desk-sticker.slot-tr {
+  right: 16px;
+  top: 72px;
+  width: 146px;
+}
+
+.bistro-desk-sticker.slot-mr {
+  right: 22px;
+  top: 32%;
+  width: 118px;
+}
+
+.bistro-desk-sticker.slot-br-top {
+  right: 20px;
+  bottom: 144px;
+  width: 132px;
+}
+
+.bistro-desk-sticker.slot-br {
+  right: 24px;
+  bottom: 22px;
+  width: 132px;
+}
+
+@media (max-width: 1340px) {
+  .bistro-desk-sticker.slot-tl { width: 84px; left: 10px; top: 68px; }
+  .bistro-desk-sticker.slot-ml { width: 96px; left: 8px; }
+  .bistro-desk-sticker.slot-bl { width: 98px; left: 10px; bottom: 16px; }
+  .bistro-desk-sticker.slot-tr { width: 108px; right: 10px; top: 64px; }
+  .bistro-desk-sticker.slot-mr { width: 92px; right: 8px; }
+  .bistro-desk-sticker.slot-br-top { width: 100px; right: 10px; bottom: 124px; }
+  .bistro-desk-sticker.slot-br { width: 100px; right: 10px; bottom: 16px; }
+}
+
+/* 中屏/分屏/高缩放下切为精致「书角贴纸模式」，保留最萌 4 枚在四角外缘清晰展示 */
+@media (max-width: 1180px) {
+  .bistro-desk-stickers {
+    z-index: 6;
+  }
+  .bistro-desk-sticker.slot-ml,
+  .bistro-desk-sticker.slot-mr,
+  .bistro-desk-sticker.slot-br-top {
+    display: none;
+  }
+  .bistro-desk-sticker.slot-tl { width: 72px; left: 8px; top: 56px; }
+  .bistro-desk-sticker.slot-bl { width: 82px; left: 8px; bottom: 10px; }
+  .bistro-desk-sticker.slot-tr { width: 92px; right: 8px; top: 54px; }
+  .bistro-desk-sticker.slot-br { width: 88px; right: 8px; bottom: 10px; }
+}
+
+@media (max-width: 680px) {
+  .bistro-desk-stickers {
+    display: none;
+  }
+}
+
+/* 覆盖旧版全局 styles.css 在 Windows 减少动态效果下的 0.001ms 强制归零，确保手账 3D 翻页与萌物贴纸微动正常呈现 */
+@media (prefers-reduced-motion: reduce) {
+  .sg-root .bistro-flip-sheet.is-next,
+  .sg-root .bistro-flip-sheet.is-prev,
+  .sg-root .bistro-flip-sheen,
+  .sg-root .bistro-book.flipping-next .bistro-page.right::before,
+  .sg-root .bistro-book.flipping-prev .bistro-page.left::before {
+    animation-duration: 0.58s !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .sg-root .bistro-flip-spark {
+    animation-duration: 0.58s !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .sg-root .bistro-desk-sticker {
+    animation-duration: 5.4s !important;
+    animation-iteration-count: infinite !important;
+    transition-duration: 0.25s !important;
+  }
+
+  .sg-root .bistro-desk-sticker.is-poked {
+    animation-duration: 0.56s !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .sg-root .bistro-sticker-bubble {
+    animation-duration: 0.24s !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .sg-root .bistro-stamp.is-slamming {
+    animation-duration: 0.56s !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .sg-root .bistro-corner-curl,
+  .sg-root .bistro-corner-curl::before,
+  .sg-root .bistro-polaroid {
+    transition-duration: 0.24s !important;
+  }
+
+  .sg-root .sg-pending-dot {
+    animation-duration: 1.8s !important;
+    animation-iteration-count: infinite !important;
+  }
+
+  .sg-root .wish-bottle-hanger {
+    animation-duration: var(--sway-dur, 4.2s) !important;
+    animation-iteration-count: infinite !important;
+  }
 }

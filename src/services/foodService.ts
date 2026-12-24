@@ -216,6 +216,59 @@ export async function updateFoodPlace(
   return mapFoodPlaceRow(data as FoodPlaceRow);
 }
 
+export async function updateFoodPlaceCover(
+  place: FoodPlace,
+  file: File,
+  user: User,
+): Promise<FoodPlace> {
+  const client = ensureSupabase();
+  const uploadedPath = await uploadFoodCover(file, user);
+
+  const { data, error } = await client
+    .from("food_places")
+    .update({ cover_storage_path: uploadedPath })
+    .eq("id", place.id)
+    .eq("couple_id", COUPLE_ID)
+    .select("*")
+    .single();
+
+  if (error) {
+    await client.storage.from(PHOTO_BUCKET).remove([uploadedPath]);
+    throw error;
+  }
+
+  if (place.coverStoragePath && place.coverStoragePath !== uploadedPath) {
+    await client.storage.from(PHOTO_BUCKET).remove([place.coverStoragePath]);
+  }
+
+  return mapFoodPlaceRow(data as FoodPlaceRow);
+}
+
+export async function updateFoodPlaceRatings(
+  place: FoodPlace,
+  patch: { luRating?: number | null; ranRating?: number | null },
+): Promise<FoodPlace> {
+  const client = ensureSupabase();
+  const payload: Record<string, number | null> = {};
+  if ("luRating" in patch) {
+    payload.lu_rating = normalizeRating(patch.luRating ?? null);
+  }
+  if ("ranRating" in patch) {
+    payload.ran_rating = normalizeRating(patch.ranRating ?? null);
+  }
+
+  const { data, error } = await client
+    .from("food_places")
+    .update(payload)
+    .eq("id", place.id)
+    .eq("couple_id", COUPLE_ID)
+    .select("*")
+    .single();
+
+  if (error) throw error;
+  return mapFoodPlaceRow(data as FoodPlaceRow);
+}
+
 export async function incrementFoodVisitCount(place: FoodPlace): Promise<FoodPlace> {
   const client = ensureSupabase();
   const nextCount = Math.max(1, place.visitCount || 1) + 1;

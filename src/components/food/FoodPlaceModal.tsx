@@ -23,47 +23,6 @@ interface FoodPlaceModalProps {
   onClose: () => void;
 }
 
-function StarPicker({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: number | null;
-  onChange: (next: number | null) => void;
-}) {
-  return (
-    <div className="sg-field">
-      <span>
-        {label}（{value ? `${value} / 5 分` : "点击打分"}）
-      </span>
-      <div className="sg-star-row" role="group" aria-label={label}>
-        {[1, 2, 3, 4, 5].map((n) => (
-          <button
-            key={n}
-            type="button"
-            className={`sg-star-btn${value !== null && n <= value ? " is-on" : ""}`}
-            onClick={() => onChange(value === n ? null : n)}
-            aria-label={`${n} 分`}
-          >
-            ★
-          </button>
-        ))}
-        {value !== null ? (
-          <button
-            type="button"
-            className="sg-mini-btn"
-            style={{ marginLeft: 6 }}
-            onClick={() => onChange(null)}
-          >
-            清空
-          </button>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
 /** 表单内嵌互动地图选点器（高德地图 App 同款实时下拉联想搜店 + 精准到店门口落针） */
 function InlineMapPicker({
   point,
@@ -343,8 +302,9 @@ export function FoodPlaceModal({
   );
   const [showMapPicker, setShowMapPicker] = useState(false);
 
-  const [luRating, setLuRating] = useState<number | null>(initialPlace?.luRating ?? null);
-  const [ranRating, setRanRating] = useState<number | null>(initialPlace?.ranRating ?? null);
+  // 保留既有评分（打分入口已外置到双人打分板与各馆卡片，编辑餐厅时绝不覆盖清空原有打分）
+  const preservedLuRating = initialPlace?.luRating ?? null;
+  const preservedRanRating = initialPlace?.ranRating ?? null;
   const [avgCostText, setAvgCostText] = useState(
     initialPlace?.avgCost !== null && initialPlace?.avgCost !== undefined
       ? String(initialPlace.avgCost)
@@ -364,19 +324,36 @@ export function FoodPlaceModal({
   const [removeCover, setRemoveCover] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const previewObjectUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewObjectUrlRef.current) {
+        URL.revokeObjectURL(previewObjectUrlRef.current);
+      }
+    };
+  }, []);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (previewObjectUrlRef.current) {
+      URL.revokeObjectURL(previewObjectUrlRef.current);
+    }
+    const objUrl = URL.createObjectURL(file);
+    previewObjectUrlRef.current = objUrl;
     setCoverFile(file);
     setRemoveCover(false);
-    setCoverPreview(URL.createObjectURL(file));
+    setCoverPreview(objUrl);
+    setSubmitError(null);
   };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim() || saving) return;
     setSaving(true);
+    setSubmitError(null);
     try {
       const parsedCost = avgCostText.trim() ? Number(avgCostText.trim()) : null;
       await onSave({
@@ -388,8 +365,8 @@ export function FoodPlaceModal({
         address: address.trim(),
         lat: point ? point[0] : null,
         lng: point ? point[1] : null,
-        luRating: status === "visited" ? luRating : null,
-        ranRating: status === "visited" ? ranRating : null,
+        luRating: status === "visited" ? preservedLuRating : null,
+        ranRating: status === "visited" ? preservedRanRating : null,
         avgCost: parsedCost !== null && Number.isFinite(parsedCost) && parsedCost >= 0 ? Math.round(parsedCost) : null,
         visitDate: status === "visited" ? visitDate : "",
         visitCount: status === "visited" ? Math.max(1, visitCount) : 0,
@@ -399,6 +376,10 @@ export function FoodPlaceModal({
         removeCover,
       });
       onClose();
+    } catch (err) {
+      console.error("[FoodPlaceModal] save failed", err);
+      const raw = err instanceof Error ? err.message : String(err || "保存失败");
+      setSubmitError(`保存失败：${raw}（如刚上传了图片，请确认图片格式正常或重试一次）`);
     } finally {
       setSaving(false);
     }
@@ -436,6 +417,12 @@ export function FoodPlaceModal({
         </div>
 
         <div className="sg-form-body">
+          {submitError ? (
+            <div className="sg-form-error" role="alert">
+              ⚠️ {submitError}
+            </div>
+          ) : null}
+
           {/* 状态切换：一起吃过 / 想去吃 */}
           <div className="sg-chip-row">
             <button
@@ -572,8 +559,11 @@ export function FoodPlaceModal({
 
             {status === "visited" ? (
               <>
-                <StarPicker label="小芦打分" value={luRating} onChange={setLuRating} />
-                <StarPicker label="小冉打分" value={ranRating} onChange={setRanRating} />
+                <div className="sg-field full">
+                  <div className="sg-rating-redirect-tip">
+                    <span>⭐ <strong>双人打分已独立外显</strong>：保存后可直接在「⭐ 双人打分板」、记忆小馆手账本或地图明信片上，由小芦和小冉各自点星打分，谁还没评一目了然~</span>
+                  </div>
+                </div>
 
                 <div className="sg-field full">
                   <span>赏味榜标记</span>
@@ -705,6 +695,9 @@ export function FoodPlaceModal({
                   try {
                     await onDelete();
                     onClose();
+                  } catch (err) {
+                    const raw = err instanceof Error ? err.message : "删除失败";
+                    setSubmitError(`删除失败：${raw}`);
                   } finally {
                     setDeleting(false);
                   }

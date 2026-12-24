@@ -6,6 +6,7 @@ import { AccountMenu } from "../AccountMenu";
 import { SweetGardenCanvas } from "./SweetGardenCanvas";
 import { FoodGachaModal } from "./FoodGachaModal";
 import { FoodPlaceModal } from "./FoodPlaceModal";
+import { FoodRatingBoardModal, type FoodRatingPatch } from "./FoodRatingBoardModal";
 import { MemoryBistroView } from "./MemoryBistroView";
 import { WishlistPavilionView } from "./WishlistPavilionView";
 import { RankingHallView } from "./RankingHallView";
@@ -154,6 +155,7 @@ export function SweetGardenWorld({
   const [rankingTheme, setRankingTheme] = useState<"top" | "avoid">("top");
   const [zoomOrigin, setZoomOrigin] = useState<{ x: string; y: string } | null>(null);
   const [gachaOpen, setGachaOpen] = useState(false);
+  const [ratingBoardOpen, setRatingBoardOpen] = useState(false);
 
   const [modalState, setModalState] = useState<{
     open: boolean;
@@ -172,10 +174,16 @@ export function SweetGardenWorld({
     const visited = food.places.filter((p) => p.status === "visited");
     const wishlist = food.places.filter((p) => p.status === "wishlist");
     const top = visited.filter((p) => p.tier === "top");
+    const pendingLu = visited.filter((p) => p.luRating === null).length;
+    const pendingRan = visited.filter((p) => p.ranRating === null).length;
+    const pendingTotal = visited.filter((p) => p.luRating === null || p.ranRating === null).length;
     return {
       visited: visited.length,
       wishlist: wishlist.length,
       top: top.length,
+      pendingLu,
+      pendingRan,
+      pendingTotal,
     };
   }, [food.places]);
 
@@ -234,6 +242,41 @@ export function SweetGardenWorld({
     const updated = await food.visitAgain(place);
     onHeartBurst();
     onGlobalToast(`❤️ 又和宝贝去吃「${updated.name}」啦！累计第 ${updated.visitCount} 次`);
+  };
+
+  const handleUploadCover = async (place: FoodPlace, file: File) => {
+    try {
+      const updated = await food.uploadCover(place, file);
+      onHeartBurst();
+      onGlobalToast(`📸 已把「${updated.name}」的实拍美照贴进手账本啦！`);
+    } catch (err) {
+      console.error("[SweetGarden] uploadCover failed", err);
+      const raw = err instanceof Error ? err.message : "上传失败";
+      onGlobalToast(`照片上传失败：${raw}`);
+      throw err;
+    }
+  };
+
+  const handleRatePlace = async (place: FoodPlace, patch: FoodRatingPatch) => {
+    try {
+      const updated = await food.ratePlace(place, patch);
+      const isLu = "luRating" in patch;
+      const who = isLu ? "小芦" : "小冉";
+      const val = isLu ? updated.luRating : updated.ranRating;
+      if (val !== null) {
+        if (updated.luRating !== null && updated.ranRating !== null) {
+          onHeartBurst();
+          onGlobalToast(`✨ ${who}给了「${updated.name}」${val}★，双人评分已集齐！`);
+        } else {
+          onGlobalToast(`⭐ 已保存${who}对「${updated.name}」的 ${val}★ 评分`);
+        }
+      } else {
+        onGlobalToast(`已清空${who}对「${updated.name}」的评分`);
+      }
+    } catch (err) {
+      console.error("[SweetGarden] ratePlace failed", err);
+      onGlobalToast("评分保存失败，请检查网络后再试一次");
+    }
   };
 
   const toggleCatMode = () => {
@@ -320,7 +363,7 @@ export function SweetGardenWorld({
             blossomBurstKey={blossomBurstKey}
             catBurstKey={catBurstKey}
             hoveredId={hoveredId}
-            paused={Boolean(activePavilion || gachaOpen || modalState.open)}
+            paused={Boolean(activePavilion || gachaOpen || modalState.open || ratingBoardOpen)}
           />
 
           {/* 6 个干净无遮挡可交互建筑热区（已按要求移除底部解释文字与外框线） */}
@@ -401,6 +444,25 @@ export function SweetGardenWorld({
           onClick={() => setModalState({ open: true, defaultStatus: "visited" })}
         >
           + 记一家店
+        </button>
+        <button
+          type="button"
+          className={`sg-cta-btn ${counts.pendingTotal > 0 ? "sg-pending-alert-btn" : "secondary"}`}
+          onClick={() => setRatingBoardOpen(true)}
+        >
+          {counts.pendingTotal > 0 ? (
+            <>
+              <span className="sg-pending-dot" aria-hidden="true" />
+              ⭐ 待打分 ({counts.pendingTotal})
+              {counts.pendingLu > 0 && counts.pendingRan === 0
+                ? " · 等小芦"
+                : counts.pendingRan > 0 && counts.pendingLu === 0
+                  ? " · 等小冉"
+                  : ""}
+            </>
+          ) : (
+            "⭐ 双人打分板"
+          )}
         </button>
         <button
           type="button"
@@ -492,6 +554,9 @@ export function SweetGardenWorld({
                   onAdd={() => setModalState({ open: true, defaultStatus: "visited" })}
                   onEdit={(place) => setModalState({ open: true, place })}
                   onVisitAgain={handleVisitAgain}
+                  onRate={handleRatePlace}
+                  onUploadCover={handleUploadCover}
+                  onOpenRatingBoard={() => setRatingBoardOpen(true)}
                 />
               ) : null}
 
@@ -514,6 +579,7 @@ export function SweetGardenWorld({
                   onBoardChange={setRankingTheme}
                   onEdit={(place) => setModalState({ open: true, place })}
                   onAdd={() => setModalState({ open: true, defaultStatus: "visited" })}
+                  onRate={handleRatePlace}
                 />
               ) : null}
 
@@ -522,6 +588,7 @@ export function SweetGardenWorld({
                   places={food.places}
                   onEdit={(place) => setModalState({ open: true, place })}
                   onAdd={() => setModalState({ open: true, defaultStatus: "visited" })}
+                  onRate={handleRatePlace}
                 />
               ) : null}
 
@@ -546,6 +613,20 @@ export function SweetGardenWorld({
             setGachaOpen(false);
             setModalState({ open: true, defaultStatus: "wishlist" });
           }}
+        />
+      ) : null}
+
+      {/* 外置独立「小芦 ♥ 小冉 双人打分板」弹窗 */}
+      {ratingBoardOpen ? (
+        <FoodRatingBoardModal
+          places={food.places}
+          onRate={handleRatePlace}
+          onEdit={(place) => setModalState({ open: true, place })}
+          onAddVisited={() => {
+            setRatingBoardOpen(false);
+            setModalState({ open: true, defaultStatus: "visited" });
+          }}
+          onClose={() => setRatingBoardOpen(false)}
         />
       ) : null}
 

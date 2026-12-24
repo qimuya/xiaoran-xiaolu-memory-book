@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import type { FoodPlace } from "../../types";
 import { getCombinedRating } from "../../hooks/useFoodPlaces";
-import { getAmapUrl, getCuisineEmoji, renderStarsText } from "./foodConstants";
+import { getAmapUrl, getCuisineEmoji } from "./foodConstants";
+import { InlineStarRater, type FoodRatingPatch } from "./FoodRatingBoardModal";
 
 interface RankingHallViewProps {
   places: FoodPlace[];
@@ -9,6 +10,7 @@ interface RankingHallViewProps {
   onBoardChange: (next: "top" | "avoid") => void;
   onEdit: (place: FoodPlace) => void;
   onAdd: () => void;
+  onRate: (place: FoodPlace, patch: FoodRatingPatch) => Promise<void>;
 }
 
 export function RankingHallView({
@@ -17,6 +19,7 @@ export function RankingHallView({
   onBoardChange,
   onEdit,
   onAdd,
+  onRate,
 }: RankingHallViewProps) {
   const visited = useMemo(() => places.filter((p) => p.status === "visited"), [places]);
 
@@ -104,8 +107,21 @@ export function RankingHallView({
                         {getCombinedRating(place) ? ` · ⭐ ${getCombinedRating(place)} 分` : ""}
                         {place.avgCost !== null ? ` · ¥${place.avgCost}/人` : ""}
                       </div>
-                      <div style={{ fontSize: 12, opacity: 0.8 }}>
-                        小芦 {renderStarsText(place.luRating)} · 小冉 {renderStarsText(place.ranRating)}
+                      <div className="rank-inline-raters">
+                        <InlineStarRater
+                          who="lu"
+                          compact
+                          darkSurface
+                          value={place.luRating}
+                          onRate={(next) => onRate(place, { luRating: next })}
+                        />
+                        <InlineStarRater
+                          who="ran"
+                          compact
+                          darkSurface
+                          value={place.ranRating}
+                          onRate={(next) => onRate(place, { ranRating: next })}
+                        />
                       </div>
                       <small style={{ opacity: 0.72 }}>
                         🔁 一起回购 {Math.max(1, place.visitCount || 1)} 次
@@ -203,8 +219,21 @@ export function RankingHallView({
                 {place.avoidReason || place.note || "吃过一次就拉黑，千万别再忘记踩第二次坑！"}
               </div>
 
-              <div style={{ fontSize: 12.5, opacity: 0.82 }}>
-                小芦：{renderStarsText(place.luRating)} &nbsp;|&nbsp; 小冉：{renderStarsText(place.ranRating)}
+              <div className="rank-inline-raters">
+                <InlineStarRater
+                  who="lu"
+                  compact
+                  darkSurface
+                  value={place.luRating}
+                  onRate={(next) => onRate(place, { luRating: next })}
+                />
+                <InlineStarRater
+                  who="ran"
+                  compact
+                  darkSurface
+                  value={place.ranRating}
+                  onRate={(next) => onRate(place, { ranRating: next })}
+                />
               </div>
 
               <div style={{ display: "flex", gap: 8, marginTop: "auto", paddingTop: 6 }}>

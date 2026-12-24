@@ -10,7 +10,6 @@ import {
   getCuisineEmoji,
   getHomeBase,
   QUICK_CITIES,
-  renderStarsText,
   reverseGeocodeLocation,
   saveHomeBase,
   searchPlaceLocation,
@@ -18,11 +17,17 @@ import {
   type HomeBase,
   type PlaceSuggestion,
 } from "./foodConstants";
+import {
+  getRatingPendingInfo,
+  InlineStarRater,
+  type FoodRatingPatch,
+} from "./FoodRatingBoardModal";
 
 interface FoodFootprintMapViewProps {
   places: FoodPlace[];
   onEdit: (place: FoodPlace) => void;
   onAdd: () => void;
+  onRate: (place: FoodPlace, patch: FoodRatingPatch) => Promise<void>;
 }
 
 type MapFilter = "all" | "visited" | "wishlist" | "top" | "avoid";
@@ -52,6 +57,7 @@ export function FoodFootprintMapView({
   places,
   onEdit,
   onAdd,
+  onRate,
 }: FoodFootprintMapViewProps) {
   const [homeBase, setHomeBase] = useState<HomeBase>(() => getHomeBase());
   /** 默认进入「单城市常驻地视角」，随时可一键切换到「全球足迹」 */
@@ -546,11 +552,16 @@ export function FoodFootprintMapView({
                     }
                   }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
-                    <strong>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 13 }}>
+                    <strong style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {getPinStyle(place).emoji} {place.name}
                     </strong>
-                    <small style={{ opacity: 0.78 }}>{place.city || place.cuisine}</small>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                      {getRatingPendingInfo(place).anyMissing ? (
+                        <span className="atlas-pending-tag">待打分</span>
+                      ) : null}
+                      <small>{place.city || place.cuisine}</small>
+                    </div>
                   </div>
                 </button>
               ))
@@ -591,8 +602,19 @@ export function FoodFootprintMapView({
           ) : null}
 
           {selectedPlace.status === "visited" ? (
-            <div style={{ fontSize: 12.5, color: "#7a4a3a", marginBottom: 6 }}>
-              小芦：{renderStarsText(selectedPlace.luRating)} &nbsp;·&nbsp; 小冉：{renderStarsText(selectedPlace.ranRating)}
+            <div className="atlas-postcard-raters">
+              <InlineStarRater
+                who="lu"
+                compact
+                value={selectedPlace.luRating}
+                onRate={(next) => onRate(selectedPlace, { luRating: next })}
+              />
+              <InlineStarRater
+                who="ran"
+                compact
+                value={selectedPlace.ranRating}
+                onRate={(next) => onRate(selectedPlace, { ranRating: next })}
+              />
             </div>
           ) : null}
 

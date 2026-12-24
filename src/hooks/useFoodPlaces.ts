@@ -7,6 +7,8 @@ import {
   incrementFoodVisitCount,
   listFoodPlaces,
   updateFoodPlace,
+  updateFoodPlaceCover,
+  updateFoodPlaceRatings,
 } from "../services/foodService";
 import type { FoodInput, FoodPlace, WishItem } from "../types";
 import { createId } from "../utils/date";
@@ -67,7 +69,7 @@ const PREVIEW_SAMPLE_PLACES: FoodPlace[] = [
     lat: 30.6537,
     lng: 104.0815,
     luRating: 4,
-    ranRating: 5,
+    ranRating: null,
     avgCost: 118,
     visitDate: "2026-09-21",
     visitCount: 1,
@@ -264,6 +266,49 @@ export function useFoodPlaces(user: User | null, enabled: boolean) {
     [isCloudMode, user],
   );
 
+  const uploadCover = useCallback(
+    async (place: FoodPlace, file: File): Promise<FoodPlace> => {
+      if (isCloudMode && user) {
+        const updated = await updateFoodPlaceCover(place, file, user);
+        setPlaces((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+        return updated;
+      }
+
+      const previewUrl = URL.createObjectURL(file);
+      const updated: FoodPlace = {
+        ...place,
+        coverImage: previewUrl,
+        updatedAt: new Date().toISOString(),
+      };
+      setPlaces((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      return updated;
+    },
+    [isCloudMode, user],
+  );
+
+  const ratePlace = useCallback(
+    async (
+      place: FoodPlace,
+      patch: { luRating?: number | null; ranRating?: number | null },
+    ): Promise<FoodPlace> => {
+      if (isCloudMode && user) {
+        const updated = await updateFoodPlaceRatings(place, patch);
+        setPlaces((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+        return updated;
+      }
+
+      const updated: FoodPlace = {
+        ...place,
+        luRating: "luRating" in patch ? (patch.luRating ?? null) : place.luRating,
+        ranRating: "ranRating" in patch ? (patch.ranRating ?? null) : place.ranRating,
+        updatedAt: new Date().toISOString(),
+      };
+      setPlaces((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      return updated;
+    },
+    [isCloudMode, user],
+  );
+
   const visitAgain = useCallback(
     async (place: FoodPlace): Promise<FoodPlace> => {
       if (isCloudMode && user) {
@@ -337,6 +382,8 @@ export function useFoodPlaces(user: User | null, enabled: boolean) {
     refresh,
     addPlace,
     editPlace,
+    uploadCover,
+    ratePlace,
     visitAgain,
     removePlace,
     importLegacyWishes,

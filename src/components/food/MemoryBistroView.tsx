@@ -1,13 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import type { FoodPlace } from "../../types";
 import { getCombinedRating } from "../../hooks/useFoodPlaces";
-import { getAmapUrl, getCuisineEmoji, renderStarsText } from "./foodConstants";
+import { getAmapUrl, getCuisineEmoji } from "./foodConstants";
+import {
+  getRatingPendingInfo,
+  InlineStarRater,
+  type FoodRatingPatch,
+} from "./FoodRatingBoardModal";
 
 interface MemoryBistroViewProps {
   places: FoodPlace[];
   onAdd: () => void;
   onEdit: (place: FoodPlace) => void;
   onVisitAgain: (place: FoodPlace) => Promise<void>;
+  onRate: (place: FoodPlace, patch: FoodRatingPatch) => Promise<void>;
+  onUploadCover: (place: FoodPlace, file: File) => Promise<void>;
+  onOpenRatingBoard: () => void;
 }
 
 const BOOKMARK_COLORS = [
@@ -20,21 +28,220 @@ const BOOKMARK_COLORS = [
   "#f9c6e0",
 ];
 
+const FLIP_DURATION_MS = 580;
+
+let sharedAudioCtx: AudioContext | null = null;
+let sharedTurnBuffer: AudioBuffer | null = null;
+
+/** 单例复用 AudioContext 与纸张沙沙声缓冲，点击翻页零阻塞、零第 1 帧卡顿 */
+function playPageTurnSound() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    if (!sharedAudioCtx || sharedAudioCtx.state === "closed") {
+      sharedAudioCtx = new AudioCtx();
+      sharedTurnBuffer = null;
+    }
+    const ctx = sharedAudioCtx;
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => {});
+    }
+
+    if (!sharedTurnBuffer) {
+      const duration = 0.22;
+      const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * duration), ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) {
+        const t = i / data.length;
+        const env = Math.sin(Math.PI * t) * Math.pow(1 - t, 0.75);
+        data[i] = (Math.random() * 2 - 1) * env * 0.2;
+      }
+      sharedTurnBuffer = buf;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = sharedTurnBuffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(1450, ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(2600, ctx.currentTime + 0.11);
+    filter.frequency.exponentialRampToValueAtTime(980, ctx.currentTime + 0.22);
+    filter.Q.value = 1.1;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.16, ctx.currentTime + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start();
+  } catch {
+    // 浏览器未解锁音频上下文时静默忽略
+  }
+}
+
+interface FlipAnimState {
+  dir: "next" | "prev";
+  fromPlace: FoodPlace;
+  toPlace: FoodPlace;
+  fromNo: number;
+  toNo: number;
+  fromTotal: number;
+  toTotal: number;
+  key: number;
+}
+
+const FLIP_SPARKS = [
+  { x: "-24px", y: "-46px", delay: "0.08s", glyph: "🌸" },
+  { x: "18px", y: "-58px", delay: "0.14s", glyph: "✨" },
+  { x: "-8px", y: "-32px", delay: "0.20s", glyph: "⭐" },
+  { x: "30px", y: "-34px", delay: "0.18s", glyph: "🌸" },
+  { x: "-32px", y: "-18px", delay: "0.24s", glyph: "✨" },
+  { x: "12px", y: "-72px", delay: "0.12s", glyph: "💮" },
+];
+
+interface DeskStickerItem {
+  id: string;
+  src: string;
+  alt: string;
+  kind: "diecut" | "card";
+  slotClass: string;
+  tilt: string;
+  tapeColor?: string;
+  quote: string;
+}
+
+const DESK_STICKERS: DeskStickerItem[] = [
+  {
+    id: "usagi",
+    src: "/images/food/stickers/usagi-cute.webp",
+    alt: "乌萨奇贴纸",
+    kind: "diecut",
+    slotClass: "slot-tl",
+    tilt: "-8deg",
+    quote: "呀哈！！好吃的呢！",
+  },
+  {
+    id: "lulu-picnic",
+    src: "/images/food/stickers/lulu-lumi-picnic.webp",
+    alt: "噜噜与噜妹草地野餐",
+    kind: "card",
+    slotClass: "slot-ml",
+    tilt: "-5deg",
+    tapeColor: "rgba(255, 178, 198, 0.8)",
+    quote: "野餐小橘子分你一半~",
+  },
+  {
+    id: "lulu-hug",
+    src: "/images/food/stickers/lulu-lumi-hug.webp",
+    alt: "噜噜与噜妹贴贴合照",
+    kind: "card",
+    slotClass: "slot-bl",
+    tilt: "4deg",
+    tapeColor: "rgba(255, 222, 146, 0.84)",
+    quote: "贴贴！今天也要一起炫饭~",
+  },
+  {
+    id: "chiikawa-pajama",
+    src: "/images/food/stickers/chiikawa-pajama.webp?v=2",
+    alt: "穿彩色小睡衣的吉伊三小只合照",
+    kind: "card",
+    slotClass: "slot-tr",
+    tilt: "6deg",
+    tapeColor: "rgba(214, 186, 255, 0.86)",
+    quote: "哇——穿着小睡衣等干饭！",
+  },
+  {
+    id: "lulu-selfie",
+    src: "/images/food/stickers/lulu-lumi-selfie.webp",
+    alt: "噜妹自拍与噜噜比耶",
+    kind: "card",
+    slotClass: "slot-mr",
+    tilt: "5deg",
+    tapeColor: "rgba(176, 218, 255, 0.82)",
+    quote: "咔嚓！纪念这顿超美味~",
+  },
+  {
+    id: "lulu-peach",
+    src: "/images/food/stickers/lulu-lumi-peach.webp",
+    alt: "桃花墙下牵手大笑的噜噜和噜妹",
+    kind: "card",
+    slotClass: "slot-br-top",
+    tilt: "-4deg",
+    tapeColor: "rgba(255, 192, 214, 0.82)",
+    quote: "噜妹也想吃瘦肉丸~",
+  },
+  {
+    id: "chiikawa-omurice",
+    src: "/images/food/stickers/chiikawa-omurice.webp",
+    alt: "三小只炫大蛋包饭",
+    kind: "card",
+    slotClass: "slot-br",
+    tilt: "3deg",
+    tapeColor: "rgba(182, 234, 198, 0.84)",
+    quote: "大蛋包饭好好吃！呜啦！",
+  },
+];
+
 export function MemoryBistroView({
   places,
   onAdd,
   onEdit,
   onVisitAgain,
+  onRate,
+  onUploadCover,
+  onOpenRatingBoard,
 }: MemoryBistroViewProps) {
   const [cuisine, setCuisine] = useState("全部");
   const [query, setQuery] = useState("");
+  const [onlyPending, setOnlyPending] = useState(false);
   const [viewMode, setViewMode] = useState<"book" | "wall">("book");
   const [pageIdx, setPageIdx] = useState(0);
-  const [flipDir, setFlipDir] = useState<"none" | "next" | "prev">("none");
+  const [flipAnim, setFlipAnim] = useState<FlipAnimState | null>(null);
+  const flipTimerRef = useRef<number | null>(null);
+  const flipFinishRef = useRef<(() => void) | null>(null);
+  const flipSeqRef = useRef(0);
   const [stampSlam, setStampSlam] = useState(false);
   const [bumping, setBumping] = useState(false);
+  const [ratingBusyKey, setRatingBusyKey] = useState<string | null>(null);
+  const [uploadingCoverId, setUploadingCoverId] = useState<string | null>(null);
+  const [lightboxPlace, setLightboxPlace] = useState<FoodPlace | null>(null);
+  const [activeStickerId, setActiveStickerId] = useState<string | null>(null);
+  const stickerTimerRef = useRef<number | null>(null);
+
+  const handlePokeSticker = (id: string) => {
+    if (stickerTimerRef.current !== null) {
+      window.clearTimeout(stickerTimerRef.current);
+    }
+    setActiveStickerId(null);
+    window.requestAnimationFrame(() => setActiveStickerId(id));
+    stickerTimerRef.current = window.setTimeout(() => {
+      setActiveStickerId(null);
+      stickerTimerRef.current = null;
+    }, 2800);
+  };
+
+  useEffect(() => {
+    if (!lightboxPlace) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLightboxPlace(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxPlace]);
 
   const visited = useMemo(() => places.filter((p) => p.status === "visited"), [places]);
+
+  const pendingCount = useMemo(
+    () => visited.filter((p) => p.luRating === null || p.ranRating === null).length,
+    [visited],
+  );
 
   const cuisines = useMemo(() => {
     const set = new Set<string>();
@@ -47,6 +254,7 @@ export function MemoryBistroView({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return visited.filter((p) => {
+      if (onlyPending && p.luRating !== null && p.ranRating !== null) return false;
       if (cuisine !== "全部" && p.cuisine !== cuisine) return false;
       if (!q) return true;
       return (
@@ -57,7 +265,18 @@ export function MemoryBistroView({
         p.note.toLowerCase().includes(q)
       );
     });
-  }, [visited, cuisine, query]);
+  }, [visited, onlyPending, cuisine, query]);
+
+  const handleQuickRate = async (place: FoodPlace, who: "lu" | "ran", next: number | null) => {
+    const key = `${place.id}:${who}`;
+    if (ratingBusyKey === key) return;
+    setRatingBusyKey(key);
+    try {
+      await onRate(place, who === "lu" ? { luRating: next } : { ranRating: next });
+    } finally {
+      setRatingBusyKey((cur) => (cur === key ? null : cur));
+    }
+  };
 
   useEffect(() => {
     if (pageIdx >= filtered.length) {
@@ -65,14 +284,159 @@ export function MemoryBistroView({
     }
   }, [filtered.length, pageIdx]);
 
+  useEffect(() => {
+    return () => {
+      if (flipTimerRef.current !== null) {
+        window.clearTimeout(flipTimerRef.current);
+      }
+      if (stickerTimerRef.current !== null) {
+        window.clearTimeout(stickerTimerRef.current);
+      }
+    };
+  }, []);
+
   const current = filtered[pageIdx] ?? null;
 
-  const flipTo = (nextIdx: number, dir: "next" | "prev") => {
-    if (!filtered.length) return;
-    const wrapped = (nextIdx + filtered.length) % filtered.length;
-    setFlipDir(dir);
-    setPageIdx(wrapped);
-    window.setTimeout(() => setFlipDir("none"), 480);
+  const finishFlip = useCallback(() => {
+    if (flipTimerRef.current !== null) {
+      window.clearTimeout(flipTimerRef.current);
+      flipTimerRef.current = null;
+    }
+    const done = flipFinishRef.current;
+    flipFinishRef.current = null;
+    if (done) done();
+    setFlipAnim(null);
+  }, []);
+
+  const startFlip = useCallback(
+    (
+      fromPlace: FoodPlace,
+      toPlace: FoodPlace,
+      dir: "next" | "prev",
+      fromNo: number,
+      toNo: number,
+      fromTotal: number,
+      toTotal: number,
+      onDone: () => void,
+    ) => {
+      if (flipTimerRef.current !== null) {
+        window.clearTimeout(flipTimerRef.current);
+        flipTimerRef.current = null;
+      }
+      flipFinishRef.current = onDone;
+      flipSeqRef.current += 1;
+      setFlipAnim({
+        dir,
+        fromPlace,
+        toPlace,
+        fromNo,
+        toNo,
+        fromTotal,
+        toTotal,
+        key: flipSeqRef.current,
+      });
+      // 放到下一帧轻播翻书声，避免与第 1 帧渲染竞争主线程
+      window.requestAnimationFrame(() => playPageTurnSound());
+      // 兜底定时器（正常情况由活页 onAnimationEnd 精准收尾，零尾帧卡顿）
+      flipTimerRef.current = window.setTimeout(() => {
+        finishFlip();
+      }, FLIP_DURATION_MS + 140);
+    },
+    [finishFlip],
+  );
+
+  const flipTo = useCallback(
+    (nextIdx: number, dir: "next" | "prev") => {
+      if (filtered.length <= 1 || flipAnim || !current) return;
+      const wrapped = (nextIdx + filtered.length) % filtered.length;
+      if (wrapped === pageIdx) return;
+      const target = filtered[wrapped];
+      if (!target) return;
+      startFlip(
+        current,
+        target,
+        dir,
+        pageIdx + 1,
+        wrapped + 1,
+        filtered.length,
+        filtered.length,
+        () => setPageIdx(wrapped),
+      );
+    },
+    [filtered, flipAnim, current, pageIdx, startFlip],
+  );
+
+  // 键盘左右方向键顺滑翻页（输入框聚焦或查看大图时忽略）
+  useEffect(() => {
+    if (viewMode !== "book" || lightboxPlace || filtered.length <= 1) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        flipTo(pageIdx + 1, "next");
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        flipTo(pageIdx - 1, "prev");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [viewMode, lightboxPlace, filtered.length, pageIdx, flipTo]);
+
+  const handleBookmarkClick = (tag: string, targetBookmarkIdx: number) => {
+    if (tag === cuisine) return;
+    const curBookmarkIdx = Math.max(0, cuisines.indexOf(cuisine));
+    const dir: "next" | "prev" = targetBookmarkIdx >= curBookmarkIdx ? "next" : "prev";
+    const q = query.trim().toLowerCase();
+    const nextList = visited.filter((p) => {
+      if (onlyPending && p.luRating !== null && p.ranRating !== null) return false;
+      if (tag !== "全部" && p.cuisine !== tag) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.cuisine.toLowerCase().includes(q) ||
+        p.city.toLowerCase().includes(q) ||
+        p.address.toLowerCase().includes(q) ||
+        p.note.toLowerCase().includes(q)
+      );
+    });
+    const nextFirst = nextList[0];
+    if (current && nextFirst && nextFirst.id !== current.id && !flipAnim) {
+      startFlip(
+        current,
+        nextFirst,
+        dir,
+        pageIdx + 1,
+        1,
+        filtered.length,
+        nextList.length,
+        () => {
+          setCuisine(tag);
+          setPageIdx(0);
+        },
+      );
+    } else {
+      setCuisine(tag);
+      setPageIdx(0);
+    }
+  };
+
+  const handleQuickCoverChange = async (
+    place: FoodPlace,
+    e: ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || uploadingCoverId) return;
+    setUploadingCoverId(place.id);
+    try {
+      await onUploadCover(place, file);
+    } catch {
+      // 错误提示已由父层 onGlobalToast 展示
+    } finally {
+      setUploadingCoverId((cur) => (cur === place.id ? null : cur));
+    }
   };
 
   const handleStampAgain = async (place: FoodPlace) => {
@@ -102,7 +466,41 @@ export function MemoryBistroView({
   }
 
   return (
-    <div className="bistro-stage">
+    <div className={`bistro-stage${flipAnim ? " is-flipping" : ""}`}>
+      {/* 手账桌面四周：乌萨奇 / 吉伊三小只 / 正宗水豚噜噜 & 噜妹 可爱互动贴纸 */}
+      <div className="bistro-desk-stickers" aria-label="可爱手账桌面贴纸">
+        {DESK_STICKERS.map((st, idx) => {
+          const isPoked = activeStickerId === st.id;
+          return (
+            <button
+              key={st.id}
+              type="button"
+              className={`bistro-desk-sticker ${st.slotClass} is-${st.kind}${isPoked ? " is-poked" : ""}`}
+              style={{
+                ["--st-tilt" as string]: st.tilt,
+                ["--st-delay" as string]: `${idx * 0.45}s`,
+              }}
+              aria-label={`${st.alt}，点击互动`}
+              onClick={() => handlePokeSticker(st.id)}
+            >
+              {st.kind === "card" ? (
+                <span
+                  className="bistro-sticker-tape"
+                  style={{ background: st.tapeColor }}
+                  aria-hidden="true"
+                />
+              ) : null}
+              <img src={st.src} alt={st.alt} loading="lazy" draggable={false} />
+              {isPoked ? (
+                <span className="bistro-sticker-bubble" role="status">
+                  {st.quote}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+
       {/* 顶部轻盈手账切换与搜索栏 */}
       <div className="bistro-bar">
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -119,6 +517,24 @@ export function MemoryBistroView({
             onClick={() => setViewMode("wall")}
           >
             📸 拍立得相片墙（{filtered.length}）
+          </button>
+          <button
+            type="button"
+            className={`sg-chip${onlyPending ? " is-active" : ""}${pendingCount > 0 && !onlyPending ? " is-pending-hint" : ""}`}
+            onClick={() => {
+              setOnlyPending((v) => !v);
+              setPageIdx(0);
+            }}
+          >
+            {pendingCount > 0 ? <i className="sg-pending-dot" aria-hidden="true" /> : null}
+            ⏳ 待打分（{pendingCount}）
+          </button>
+          <button
+            type="button"
+            className="sg-chip"
+            onClick={onOpenRatingBoard}
+          >
+            ⭐ 双人打分板
           </button>
         </div>
 
@@ -143,6 +559,7 @@ export function MemoryBistroView({
             onClick={() => {
               setCuisine("全部");
               setQuery("");
+              setOnlyPending(false);
             }}
           >
             查看全部手账
@@ -185,206 +602,406 @@ export function MemoryBistroView({
                   <span>{place.city || place.cuisine}</span>
                   <span>去过 {Math.max(1, place.visitCount || 1)} 次</span>
                 </div>
+                <div className="bistro-wall-rating-badges">
+                  <span className={`bistro-mini-score${place.luRating === null ? " is-missing" : ""}`}>
+                    👦 {place.luRating !== null ? `${place.luRating}★` : "待打分"}
+                  </span>
+                  <span className={`bistro-mini-score${place.ranRating === null ? " is-missing" : ""}`}>
+                    👧 {place.ranRating !== null ? `${place.ranRating}★` : "待打分"}
+                  </span>
+                </div>
               </article>
             );
           })}
         </div>
       ) : current ? (
-        /* 实体 3D 翻页布面美食手账本 */
-        <>
-          <div className="bistro-book-wrap">
-            <div
-              className={`bistro-book${
-                flipDir === "next" ? " flip-next" : flipDir === "prev" ? " flip-prev" : ""
-              }`}
-            >
-              {/* 左页：胶带拍立得美食照 + 实体盖章印记 */}
-              <div className="bistro-page left">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, opacity: 0.7 }}>
-                  <span>SWEET GARDEN · MEMORY NO.{String(pageIdx + 1).padStart(2, "0")}</span>
-                  <span>
-                    {current.tier === "top"
-                      ? "👑 封神好吃榜"
-                      : current.tier === "avoid"
-                        ? "⚡ 避雷警告"
-                        : `🍽️ ${current.cuisine}`}
-                  </span>
-                </div>
+        /* 实体 3D 双面活页翻书布面美食手账本 */
+        (() => {
+          const leftPlace =
+            flipAnim?.dir === "prev" ? flipAnim.toPlace : flipAnim ? flipAnim.fromPlace : current;
+          const leftNo =
+            flipAnim?.dir === "prev" ? flipAnim.toNo : flipAnim ? flipAnim.fromNo : pageIdx + 1;
+          const rightPlace =
+            flipAnim?.dir === "next" ? flipAnim.toPlace : flipAnim ? flipAnim.fromPlace : current;
+          const rightNo =
+            flipAnim?.dir === "next" ? flipAnim.toNo : flipAnim ? flipAnim.fromNo : pageIdx + 1;
+          const rightTotal =
+            flipAnim?.dir === "next"
+              ? flipAnim.toTotal
+              : flipAnim
+                ? flipAnim.fromTotal
+                : filtered.length;
 
-                <div className="bistro-polaroid">
-                  <div className="bistro-tape" />
+          const renderLeftPageContent = (place: FoodPlace, pageNo: number, interactive: boolean) => (
+            <>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, opacity: 0.7 }}>
+                <span>SWEET GARDEN · MEMORY NO.{String(pageNo).padStart(2, "0")}</span>
+                <span>
+                  {place.tier === "top"
+                    ? "👑 封神好吃榜"
+                    : place.tier === "avoid"
+                      ? "⚡ 避雷警告"
+                      : `🍽️ ${place.cuisine}`}
+                </span>
+              </div>
+
+              <div className="bistro-polaroid">
+                <div className="bistro-tape" />
+                {place.coverImage ? (
+                  interactive ? (
+                    <button
+                      type="button"
+                      className="bistro-polaroid-photo is-clickable is-zoomable"
+                      title="点击查看高清大图"
+                      aria-label={`查看「${place.name}」高清大图`}
+                      onClick={() => setLightboxPlace(place)}
+                    >
+                      <img src={place.coverImage} alt={place.name} />
+                      <span className="bistro-photo-hover-pill">🔍 点击查看大图</span>
+                    </button>
+                  ) : (
+                    <div className="bistro-polaroid-photo">
+                      <img src={place.coverImage} alt={place.name} />
+                    </div>
+                  )
+                ) : interactive ? (
+                  <label
+                    className={`bistro-polaroid-photo is-clickable${uploadingCoverId === place.id ? " is-uploading" : ""}`}
+                    title="点击选择照片贴进手账"
+                  >
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ display: "none" }}
+                      disabled={uploadingCoverId === place.id}
+                      onChange={(e) => void handleQuickCoverChange(place, e)}
+                    />
+                    <span style={{ fontSize: 64 }}>{getCuisineEmoji(place.cuisine)}</span>
+                    <small style={{ color: "#9c6c68", fontSize: 13 }}>
+                      {place.cuisine} · 还没贴实拍美照
+                    </small>
+                    <span className="bistro-photo-upload-cta">📷 点击这里，直接贴一张美照</span>
+                    {uploadingCoverId === place.id ? (
+                      <div className="bistro-photo-uploading-mask">
+                        <span>📸 正在压缩并贴入照片…</span>
+                      </div>
+                    ) : null}
+                  </label>
+                ) : (
                   <div className="bistro-polaroid-photo">
-                    {current.coverImage ? (
-                      <img src={current.coverImage} alt={current.name} />
-                    ) : (
-                      <>
-                        <span style={{ fontSize: 64 }}>{getCuisineEmoji(current.cuisine)}</span>
-                        <small style={{ color: "#9c6c68", fontSize: 13 }}>
-                          {current.cuisine} · 还没贴实拍美照
-                        </small>
-                      </>
-                    )}
+                    <span style={{ fontSize: 64 }}>{getCuisineEmoji(place.cuisine)}</span>
+                    <small style={{ color: "#9c6c68", fontSize: 13 }}>
+                      {place.cuisine} · 还没贴实拍美照
+                    </small>
                   </div>
-                  <div className="bistro-polaroid-caption">
-                    <span>{current.visitDate || "美好的一天"}</span>
-                    <span>{current.city || "我们的味道"}</span>
-                  </div>
-
-                  {/* 实体红色圆印章 */}
-                  <div className={`bistro-stamp${stampSlam ? " is-slamming" : ""}`}>
-                    <small>又来炫啦</small>
-                    <strong>×{Math.max(1, current.visitCount || 1)}</strong>
-                  </div>
+                )}
+                <div className="bistro-polaroid-caption">
+                  <span>{place.visitDate || "美好的一天"}</span>
+                  <span>{place.city || "我们的味道"}</span>
                 </div>
 
-                <div style={{ marginTop: "auto", display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    className="sg-cta-btn"
-                    disabled={bumping}
-                    onClick={() => void handleStampAgain(current)}
-                  >
-                    {bumping ? "盖章中…" : "🔴 盖章：又去吃了一次 +1"}
-                  </button>
-                  <button
-                    type="button"
-                    className="sg-mini-btn"
-                    style={{ background: "rgba(255,255,255,0.85)", color: "#5c3932" }}
-                    onClick={() => onEdit(current)}
-                  >
-                    ✏️ 编辑这页手账
-                  </button>
+                {/* 实体红色圆印章 */}
+                <div className={`bistro-stamp${interactive && stampSlam ? " is-slamming" : ""}`}>
+                  <small>又来炫啦</small>
+                  <strong>×{Math.max(1, place.visitCount || 1)}</strong>
                 </div>
               </div>
 
-              {/* 右页：手账横线纸 · 店名、双人打分、车票地点、手写感回忆 */}
-              <div className="bistro-page right">
-                <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
-                  <div>
-                    <small style={{ color: "#b6685e", fontWeight: 700, letterSpacing: "0.08em" }}>
-                      {getCuisineEmoji(current.cuisine)} {current.cuisine}
-                    </small>
-                    <h3 style={{ margin: "4px 0 0", fontSize: 25, color: "#4a2c26" }}>
-                      {current.name}
-                    </h3>
-                  </div>
-                  {current.avgCost !== null ? (
-                    <span className="sg-cost-pill" style={{ fontSize: 13, padding: "5px 12px" }}>
-                      人均 ¥{current.avgCost}
-                    </span>
-                  ) : null}
-                </div>
+              <div style={{ marginTop: "auto", display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="sg-cta-btn"
+                  disabled={!interactive || bumping}
+                  onClick={() => (interactive ? void handleStampAgain(place) : undefined)}
+                >
+                  {interactive && bumping ? "盖章中…" : "🔴 盖章：又去吃了一次 +1"}
+                </button>
+                <button
+                  type="button"
+                  className="sg-mini-btn"
+                  style={{ background: "rgba(255,255,255,0.85)", color: "#5c3932" }}
+                  disabled={!interactive}
+                  onClick={() => (interactive ? onEdit(place) : undefined)}
+                >
+                  ✏️ 编辑这页手账
+                </button>
+              </div>
+            </>
+          );
 
-                <div className="bistro-ticket" style={{ marginTop: 14 }}>
-                  <span>
-                    📍 {[current.city, current.address].filter(Boolean).join(" · ") || "未填写详细地址"}
+          const renderRightPageContent = (
+            place: FoodPlace,
+            pageNo: number,
+            totalPages: number,
+            interactive: boolean,
+          ) => (
+            <>
+              <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
+                <div>
+                  <small style={{ color: "#b6685e", fontWeight: 700, letterSpacing: "0.08em" }}>
+                    {getCuisineEmoji(place.cuisine)} {place.cuisine}
+                  </small>
+                  <h3 style={{ margin: "4px 0 0", fontSize: 25, color: "#4a2c26" }}>
+                    {place.name}
+                  </h3>
+                </div>
+                {place.avgCost !== null ? (
+                  <span className="sg-cost-pill" style={{ fontSize: 13, padding: "5px 12px" }}>
+                    人均 ¥{place.avgCost}
                   </span>
-                  <a
-                    className="sg-mini-btn accent"
-                    href={getAmapUrl(current)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    🧭 出发
-                  </a>
-                </div>
-
-                <div className="bistro-duo-score" style={{ marginTop: 12 }}>
-                  <div className="bistro-score-card">
-                    <small style={{ color: "#80554b", fontWeight: 700 }}>👦 小芦打分</small>
-                    <span className="bistro-score-stars">{renderStarsText(current.luRating)}</span>
-                  </div>
-                  <div className="bistro-score-card">
-                    <small style={{ color: "#80554b", fontWeight: 700 }}>👧 小冉打分</small>
-                    <span className="bistro-score-stars">{renderStarsText(current.ranRating)}</span>
-                  </div>
-                </div>
-
-                {current.tier === "avoid" && current.avoidReason ? (
-                  <div
-                    style={{
-                      marginTop: 10,
-                      padding: "8px 12px",
-                      borderRadius: 10,
-                      background: "rgba(128, 92, 178, 0.14)",
-                      borderLeft: "3px solid #7f5cb2",
-                      color: "#4a306b",
-                      fontSize: 13,
-                      fontWeight: 600,
-                    }}
-                  >
-                    ⚡ 避雷备忘：{current.avoidReason}
-                  </div>
                 ) : null}
+              </div>
 
-                <div className="bistro-handwriting">
-                  {current.note || "“这顿饭光顾着开心炫饭啦，点左下角编辑可以补写我们的美食小故事~”"}
+              <div className="bistro-ticket" style={{ marginTop: 14 }}>
+                <span>
+                  📍 {[place.city, place.address].filter(Boolean).join(" · ") || "未填写详细地址"}
+                </span>
+                <a
+                  className="sg-mini-btn accent"
+                  href={getAmapUrl(place)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  🧭 出发
+                </a>
+              </div>
+
+              <div className="bistro-duo-score" style={{ marginTop: 12 }}>
+                <InlineStarRater
+                  who="lu"
+                  value={place.luRating}
+                  busy={!interactive || ratingBusyKey === `${place.id}:lu`}
+                  onRate={(next) => (interactive ? handleQuickRate(place, "lu", next) : undefined)}
+                />
+                <InlineStarRater
+                  who="ran"
+                  value={place.ranRating}
+                  busy={!interactive || ratingBusyKey === `${place.id}:ran`}
+                  onRate={(next) => (interactive ? handleQuickRate(place, "ran", next) : undefined)}
+                />
+              </div>
+              {getRatingPendingInfo(place).anyMissing ? (
+                <div className="bistro-pending-banner">
+                  ✨ <strong>{getRatingPendingInfo(place).label}</strong> — 直接点击上方星星即可打分！
                 </div>
+              ) : null}
 
+              {place.tier === "avoid" && place.avoidReason ? (
                 <div
                   style={{
                     marginTop: 10,
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    fontSize: 12.5,
-                    color: "#8a6054",
+                    padding: "8px 12px",
+                    borderRadius: 10,
+                    background: "rgba(128, 92, 178, 0.14)",
+                    borderLeft: "3px solid #7f5cb2",
+                    color: "#4a306b",
+                    fontSize: 13,
+                    fontWeight: 600,
                   }}
                 >
-                  <span>
-                    综合评分：{getCombinedRating(current) ? `⭐ ${getCombinedRating(current)} / 5` : "待打分"}
-                  </span>
-                  <span>
-                    第 {pageIdx + 1} / {filtered.length} 页
-                  </span>
+                  ⚡ 避雷备忘：{place.avoidReason}
+                </div>
+              ) : null}
+
+              <div className="bistro-handwriting">
+                {place.note || "“这顿饭光顾着开心炫饭啦，点左下角编辑可以补写我们的美食小故事~”"}
+              </div>
+
+              <div
+                style={{
+                  marginTop: 10,
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  fontSize: 12.5,
+                  color: "#8a6054",
+                }}
+              >
+                <span>
+                  综合评分：{getCombinedRating(place) ? `⭐ ${getCombinedRating(place)} / 5` : "待打分"}
+                </span>
+                <span>
+                  第 {pageNo} / {totalPages} 页
+                </span>
+              </div>
+            </>
+          );
+
+          return (
+            <>
+              <div className="bistro-book-wrap">
+                <div className={`bistro-book${flipAnim ? ` is-flipping flipping-${flipAnim.dir}` : ""}`}>
+                  {/* 底层左页 */}
+                  <div className="bistro-page left">
+                    {renderLeftPageContent(leftPlace, leftNo, !flipAnim)}
+                    {filtered.length > 1 && !flipAnim ? (
+                      <button
+                        type="button"
+                        className="bistro-corner-curl is-prev"
+                        title="点击左下折角翻上一页（或按 ← 键）"
+                        aria-label="翻上一页"
+                        onClick={() => flipTo(pageIdx - 1, "prev")}
+                      />
+                    ) : null}
+                  </div>
+
+                  {/* 底层右页 */}
+                  <div className="bistro-page right">
+                    {renderRightPageContent(rightPlace, rightNo, rightTotal, !flipAnim)}
+                    {filtered.length > 1 && !flipAnim ? (
+                      <button
+                        type="button"
+                        className="bistro-corner-curl is-next"
+                        title="点击右下折角翻下一页（或按 → 键）"
+                        aria-label="翻下一页"
+                        onClick={() => flipTo(pageIdx + 1, "next")}
+                      />
+                    ) : null}
+                  </div>
+
+                  {/* 3D 真实双面活页（纯 GPU 单段 180° 旋转，onAnimationEnd 精准收尾零顿挫） */}
+                  {flipAnim ? (
+                    <div
+                      key={flipAnim.key}
+                      className={`bistro-flip-sheet is-${flipAnim.dir}`}
+                      aria-hidden="true"
+                      onAnimationEnd={(e) => {
+                        if (e.target === e.currentTarget) {
+                          finishFlip();
+                        }
+                      }}
+                    >
+                      <div
+                        className={`bistro-flip-face front bistro-page ${
+                          flipAnim.dir === "next" ? "right" : "left"
+                        }`}
+                      >
+                        {flipAnim.dir === "next"
+                          ? renderRightPageContent(
+                              flipAnim.fromPlace,
+                              flipAnim.fromNo,
+                              flipAnim.fromTotal,
+                              false,
+                            )
+                          : renderLeftPageContent(flipAnim.fromPlace, flipAnim.fromNo, false)}
+                        <div className="bistro-flip-sheen" />
+                      </div>
+                      <div
+                        className={`bistro-flip-face back bistro-page ${
+                          flipAnim.dir === "next" ? "left" : "right"
+                        }`}
+                      >
+                        {flipAnim.dir === "next"
+                          ? renderLeftPageContent(flipAnim.toPlace, flipAnim.toNo, false)
+                          : renderRightPageContent(
+                              flipAnim.toPlace,
+                              flipAnim.toNo,
+                              flipAnim.toTotal,
+                              false,
+                            )}
+                        <div className="bistro-flip-sheen" />
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* 翻页瞬间从书脊扬起的柔光花瓣星尘 */}
+                  {flipAnim ? (
+                    <div key={`sparks-${flipAnim.key}`} className="bistro-flip-sparks" aria-hidden="true">
+                      {FLIP_SPARKS.map((sp, i) => (
+                        <span
+                          key={i}
+                          className="bistro-flip-spark"
+                          style={{
+                            ["--sx" as string]: sp.x,
+                            ["--sy" as string]: sp.y,
+                            animationDelay: sp.delay,
+                          }}
+                        >
+                          {sp.glyph}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* 书本右侧彩色索引书签（按菜系一键 3D 翻页！） */}
+                <div className="bistro-bookmarks" role="tablist" aria-label="菜系书签索引">
+                  {cuisines.slice(0, 7).map((tag, idx) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      className={`bistro-bookmark${cuisine === tag ? " is-active" : ""}`}
+                      style={{ ["--bm-bg" as string]: BOOKMARK_COLORS[idx % BOOKMARK_COLORS.length] }}
+                      onClick={() => handleBookmarkClick(tag, idx)}
+                    >
+                      {tag}
+                    </button>
+                  ))}
                 </div>
               </div>
-            </div>
 
-            {/* 书本右侧彩色索引书签（按菜系一键翻页！） */}
-            <div className="bistro-bookmarks" role="tablist" aria-label="菜系书签索引">
-              {cuisines.slice(0, 7).map((tag, idx) => (
-                <button
-                  key={tag}
-                  type="button"
-                  className={`bistro-bookmark${cuisine === tag ? " is-active" : ""}`}
-                  style={{ ["--bm-bg" as string]: BOOKMARK_COLORS[idx % BOOKMARK_COLORS.length] }}
-                  onClick={() => {
-                    setCuisine(tag);
-                    setPageIdx(0);
-                    setFlipDir("next");
-                    window.setTimeout(() => setFlipDir("none"), 460);
-                  }}
-                >
-                  {tag}
-                </button>
-              ))}
+              {/* 底部翻页控制 */}
+              {filtered.length > 1 ? (
+                <div className="story-nav-row">
+                  <button
+                    type="button"
+                    className="sg-pill-btn"
+                    disabled={Boolean(flipAnim)}
+                    onClick={() => flipTo(pageIdx - 1, "prev")}
+                  >
+                    ‹ 翻上一页
+                  </button>
+                  <span style={{ fontSize: 13, opacity: 0.85, fontWeight: 700 }}>
+                    {flipAnim ? flipAnim.toNo : pageIdx + 1} / {filtered.length}
+                  </span>
+                  <button
+                    type="button"
+                    className="sg-pill-btn"
+                    disabled={Boolean(flipAnim)}
+                    onClick={() => flipTo(pageIdx + 1, "next")}
+                  >
+                    翻下一页 ›
+                  </button>
+                </div>
+              ) : null}
+            </>
+          );
+        })()
+      ) : null}
+
+      {/* 高清大图灯箱预览 */}
+      {lightboxPlace?.coverImage ? (
+        <div
+          className="bistro-lightbox-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${lightboxPlace.name} 高清大图`}
+          onClick={() => setLightboxPlace(null)}
+        >
+          <div className="bistro-lightbox-dialog" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="bistro-lightbox-close"
+              aria-label="关闭大图预览"
+              onClick={() => setLightboxPlace(null)}
+            >
+              ✕
+            </button>
+            <img
+              src={lightboxPlace.coverImage}
+              alt={lightboxPlace.name}
+              className="bistro-lightbox-img"
+            />
+            <div className="bistro-lightbox-caption">
+              <strong>{lightboxPlace.name}</strong>
+              <span>
+                {[lightboxPlace.cuisine, lightboxPlace.city, lightboxPlace.visitDate]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
             </div>
           </div>
-
-          {/* 底部翻页控制 */}
-          {filtered.length > 1 ? (
-            <div className="story-nav-row">
-              <button
-                type="button"
-                className="sg-pill-btn"
-                onClick={() => flipTo(pageIdx - 1, "prev")}
-              >
-                ‹ 翻上一页
-              </button>
-              <span style={{ fontSize: 13, opacity: 0.85, fontWeight: 700 }}>
-                {pageIdx + 1} / {filtered.length}
-              </span>
-              <button
-                type="button"
-                className="sg-pill-btn"
-                onClick={() => flipTo(pageIdx + 1, "next")}
-              >
-                翻下一页 ›
-              </button>
-            </div>
-          ) : null}
-        </>
+        </div>
       ) : null}
     </div>
   );
