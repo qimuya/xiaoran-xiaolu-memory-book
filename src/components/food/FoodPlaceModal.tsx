@@ -128,7 +128,7 @@ function InlineMapPicker({
     }
   }, [point]);
 
-  // 实时输入联想下拉（280ms 防抖，像高德地图 App 一样边打字边出候选分店！）
+  // 实时输入联想下拉（320ms 防抖，极速 inputtips 秒出候选分店）
   useEffect(() => {
     if (skipNextAutoSearchRef.current) {
       skipNextAutoSearchRef.current = false;
@@ -147,11 +147,13 @@ function InlineMapPicker({
       if (reqId !== searchReqIdRef.current) return;
       setSearching(false);
       setSuggestions(list);
-      setDropdownOpen(true);
-      if (!list.length) {
-        setHint(`没搜到「${trimmed}」，可尝试精简店名关键词，或直接点地图落针。`);
+      setDropdownOpen(list.length > 0);
+      if (list.length > 0) {
+        setHint(`找到 ${list.length} 个相关店铺，请在下拉列表里点选具体分店！`);
+      } else {
+        setHint(`暂未搜到「${trimmed}」，可点「🔍 搜店」重试或精简店名关键词。`);
       }
-    }, 280);
+    }, 320);
     return () => window.clearTimeout(timer);
   }, [searchText, preferredCity]);
 
@@ -236,9 +238,9 @@ function InlineMapPicker({
         {/* 实时下拉分店候选列表 */}
         {dropdownOpen && suggestions.length > 0 ? (
           <div className="sg-poi-dropdown" role="listbox" aria-label="店铺位置候选列表">
-            {suggestions.map((item) => (
+            {suggestions.map((item, idx) => (
               <button
-                key={item.id}
+                key={`${item.id}-${idx}`}
                 type="button"
                 className="sg-poi-option"
                 onClick={() => selectSuggestion(item)}

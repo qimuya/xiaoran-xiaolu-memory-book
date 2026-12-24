@@ -353,8 +353,28 @@ export function attachSmartTiles(
   };
 }
 
+const POI_CACHE_TTL_MS = 5 * 60 * 1000;
+const poiSuggestionCache = new Map<string, { ts: number; items: PlaceSuggestion[] }>();
+
+async function fetchJsonWithTimeout(
+  url: string,
+  timeoutMs: number,
+): Promise<Record<string, unknown> | null> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    return (await res.json()) as Record<string, unknown>;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 /**
- * 地图 App 同款实时下拉联想搜店（优先高德 Web 服务 inputtips + place/text，GCJ-02 零偏移精准到店门口）
+ * 地图 App 同款实时下拉联想搜店（极速 inputtips 优先秒出 + 按需补查 place/text + 各自独立超时 + 5 分钟缓存 + 严格按 POI ID 去重）
  */
 export async function searchPlaceSuggestions(
   keyword: string,
@@ -364,73 +384,41 @@ export async function searchPlaceSuggestions(
   if (!q) return [];
 
   const homeCity = (preferredCity || getHomeBase().city || "").trim().replace(/市$/, "");
+  const cacheKey = `${homeCity}::${q.toLowerCase()}`;
+  const cached = poiSuggestionCache.get(cacheKey);
+  if (cached && Date.now() - cached.ts < POI_CACHE_TTL_MS) {
+    return cached.items;
+  }
+
   const amapKey = getAmapWebKey();
 
   if (amapKey) {
     try {
-      const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 5500);
+      const merged: PlaceSuggestion[] = [];
+      const seenIds = new Set<string>();
+      const seenNames = new Set<string>();
 
-      // 并行查高德输入提示（自动联想分店）+ 精准 POI 关键字搜店（优先当前常驻城市）
+      const pushItem = (item: PlaceSuggestion) => {
+        const cleanId = item.id.trim();
+        const nameKey = `${item.name.trim()}|${item.city.trim()}`;
+        if ((cleanId && seenIds.has(cleanId)) || seenNames.has(nameKey)) return;
+        if (cleanId) seenIds.add(cleanId);
+        seenNames.add(nameKey);
+        merged.push(item);
+      };
+
+      // 第 1 步：优先调用极速高德 inputtips（通常 200ms 秒回，独立 6 秒超时）
       const tipsParams = new URLSearchParams({
         key: amapKey,
         keywords: q,
         datatype: "poi",
         ...(homeCity ? { city: homeCity } : {}),
       });
-      const poiParams = new URLSearchParams({
-        key: amapKey,
-        keywords: q,
-        offset: "8",
-        page: "1",
-        extensions: "base",
-        ...(homeCity ? { city: homeCity, citylimit: "false" } : {}),
-      });
+      const tipsRes = await fetchJsonWithTimeout(
+        `https://restapi.amap.com/v3/assistant/inputtips?${tipsParams.toString()}`,
+        6000,
+      );
 
-      const [tipsRes, poiRes] = await Promise.all([
-        fetch(`https://restapi.amap.com/v3/assistant/inputtips?${tipsParams.toString()}`, {
-          signal: controller.signal,
-        }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-        fetch(`https://restapi.amap.com/v3/place/text?${poiParams.toString()}`, {
-          signal: controller.signal,
-        }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      ]);
-      window.clearTimeout(timer);
-
-      const merged: PlaceSuggestion[] = [];
-      const seen = new Set<string>();
-
-      const pushItem = (item: PlaceSuggestion) => {
-        const dedupKey = `${item.name}|${item.city}|${item.address}`;
-        if (seen.has(dedupKey)) return;
-        seen.add(dedupKey);
-        merged.push(item);
-      };
-
-      // 先放精准 POI 结果（字段最完整：含 cityname, adname, address）
-      if (poiRes && poiRes.status === "1" && Array.isArray(poiRes.pois)) {
-        for (const p of poiRes.pois as Array<Record<string, unknown>>) {
-          const coord = parseAmapLocation(p.location);
-          const name = asStr(p.name);
-          if (!coord || !name) continue;
-          const cityname = asStr(p.cityname).replace(/市$/, "");
-          const adname = asStr(p.adname);
-          const addr = asStr(p.address);
-          const fullAddr = [adname, addr].filter(Boolean).join(" ");
-          pushItem({
-            id: asStr(p.id) || `${name}-${coord[0]}-${coord[1]}`,
-            name,
-            city: cityname || extractCityFromDistrict(adname, homeCity),
-            district: [cityname, adname].filter(Boolean).join(" · "),
-            address: fullAddr || addr || adname || name,
-            lat: coord[0],
-            lng: coord[1],
-            isSameCity: Boolean(homeCity && cityname === homeCity),
-          });
-        }
-      }
-
-      // 再补 inputtips 联想结果（输入不完整关键词时联想能力最强）
       if (tipsRes && tipsRes.status === "1" && Array.isArray(tipsRes.tips)) {
         for (const t of tipsRes.tips as Array<Record<string, unknown>>) {
           const coord = parseAmapLocation(t.location);
@@ -452,9 +440,51 @@ export async function searchPlaceSuggestions(
         }
       }
 
-      // 将当前常驻城市（如合肥）的店铺智能置顶，其他城市紧随其后
-      merged.sort((a, b) => Number(Boolean(b.isSameCity)) - Number(Boolean(a.isSameCity)));
-      return merged.slice(0, 8);
+      // 第 2 步：若 inputtips 结果少于 3 条或未命中，再独立补查 place/text（独立 9 秒超时，绝不拖垮已回结果）
+      if (merged.length < 3) {
+        const poiParams = new URLSearchParams({
+          key: amapKey,
+          keywords: q,
+          offset: "8",
+          page: "1",
+          extensions: "base",
+          ...(homeCity ? { city: homeCity, citylimit: "false" } : {}),
+        });
+        const poiRes = await fetchJsonWithTimeout(
+          `https://restapi.amap.com/v3/place/text?${poiParams.toString()}`,
+          9000,
+        );
+
+        if (poiRes && poiRes.status === "1" && Array.isArray(poiRes.pois)) {
+          for (const p of poiRes.pois as Array<Record<string, unknown>>) {
+            const coord = parseAmapLocation(p.location);
+            const name = asStr(p.name);
+            if (!coord || !name) continue;
+            const cityname = asStr(p.cityname).replace(/市$/, "");
+            const adname = asStr(p.adname);
+            const addr = asStr(p.address);
+            const fullAddr = [adname, addr].filter(Boolean).join(" ");
+            pushItem({
+              id: asStr(p.id) || `poi-${name}-${coord[0]}-${coord[1]}`,
+              name,
+              city: cityname || extractCityFromDistrict(adname, homeCity),
+              district: [cityname, adname].filter(Boolean).join(" · "),
+              address: fullAddr || addr || adname || name,
+              lat: coord[0],
+              lng: coord[1],
+              isSameCity: Boolean(homeCity && cityname === homeCity),
+            });
+          }
+        }
+      }
+
+      if (merged.length > 0) {
+        // 将当前常驻城市（如合肥）的店铺智能置顶，其他城市紧随其后
+        merged.sort((a, b) => Number(Boolean(b.isSameCity)) - Number(Boolean(a.isSameCity)));
+        const top = merged.slice(0, 8);
+        poiSuggestionCache.set(cacheKey, { ts: Date.now(), items: top });
+        return top;
+      }
     } catch {
       // 网络波动时继续走兜底
     }

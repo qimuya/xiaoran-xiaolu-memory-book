@@ -557,6 +557,7 @@
   transform: translateX(-50%) rotate(2.5deg);
   width: 98px;
   height: 26px;
+  z-index: 6;
   background: rgba(249, 174, 196, 0.72);
   border-left: 2px dashed rgba(255, 255, 255, 0.65);
   border-right: 2px dashed rgba(255, 255, 255, 0.65);
@@ -600,6 +601,7 @@
   position: absolute;
   right: -14px;
   bottom: 22px;
+  z-index: 8;
   width: 84px;
   height: 84px;
   border-radius: 50%;
