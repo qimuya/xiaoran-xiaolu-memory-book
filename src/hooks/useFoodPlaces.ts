@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
-import type { User } from "@supabase/supabase-js";
-import { COUPLE_ID } from "../lib/supabase";
+import type { RealtimePostgresChangesPayload, User } from "@supabase/supabase-js";
+import { COUPLE_ID, supabase } from "../lib/supabase";
 import {
   appendFoodPlacePhotos,
   createFoodPlace,
   deleteFoodPlace,
   incrementFoodVisitCount,
   listFoodPlaces,
+  mapFoodPlaceRow,
   MAX_FOOD_PHOTOS,
   preloadFoodImages,
   updateFoodPlace,
   updateFoodPlaceRatings,
+  type FoodPlaceRow,
 } from "../services/foodService";
 import type { FoodInput, FoodPlace, WishItem } from "../types";
 import { createId } from "../utils/date";
@@ -203,6 +205,57 @@ export function useFoodPlaces(user: User | null, enabled: boolean) {
       setLoading(false);
     }
   }, [isCloudMode, refresh]);
+
+  // 订阅 Supabase Realtime：小芦和小冉同时在线打分/加店/贴图/盖章时，无需刷新双方屏幕实时同步！
+  useEffect(() => {
+    if (!isCloudMode || !supabase) return;
+    const client = supabase;
+    const channel = client
+      .channel(`food_places:${COUPLE_ID}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "food_places",
+          filter: `couple_id=eq.${COUPLE_ID}`,
+        },
+        (payload: RealtimePostgresChangesPayload<FoodPlaceRow>) => {
+          if (payload.eventType === "INSERT") {
+            void mapFoodPlaceRow(payload.new).then((nextPlace) => {
+              setPlaces((prev) => [
+                nextPlace,
+                ...prev.filter((item) => item.id !== nextPlace.id),
+              ]);
+            });
+            return;
+          }
+
+          if (payload.eventType === "UPDATE") {
+            void mapFoodPlaceRow(payload.new).then((nextPlace) => {
+              setPlaces((prev) => {
+                const exists = prev.some((item) => item.id === nextPlace.id);
+                if (!exists) return [nextPlace, ...prev];
+                return prev.map((item) => (item.id === nextPlace.id ? nextPlace : item));
+              });
+            });
+            return;
+          }
+
+          if (payload.eventType === "DELETE") {
+            const removedId = (payload.old as Partial<FoodPlaceRow> | null)?.id;
+            if (removedId) {
+              setPlaces((prev) => prev.filter((item) => item.id !== removedId));
+            }
+          }
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void client.removeChannel(channel);
+    };
+  }, [isCloudMode]);
 
   const addPlace = useCallback(
     async (input: FoodInput): Promise<FoodPlace> => {
