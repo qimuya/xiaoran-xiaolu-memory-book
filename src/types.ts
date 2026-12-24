@@ -150,6 +150,8 @@ export interface FoodPlace {
   note: string;
   coverStoragePath?: string;
   coverImage?: string;
+  photoStoragePaths?: string[];
+  photos?: string[];
   createdBy?: string;
   createdAt: string;
   updatedAt: string;
@@ -171,6 +173,13 @@ export interface FoodInput {
   visitCount: number;
   avoidReason: string;
   note: string;
+  /** 编辑时保留的已有云端图片路径（顺序即展示顺序，第 1 张为封面） */
+  keepPhotoPaths?: string[];
+  /** 本地预览模式编辑时保留的已有预览 URL */
+  keepPreviewUrls?: string[];
+  /** 本次新选择待上传的多张图片 */
+  newPhotoFiles?: File[];
+  /** 兼容旧单图字段 */
   coverFile?: File | null;
   removeCover?: boolean;
 }

@@ -3,6 +3,8 @@ import { COUPLE_ID, PHOTO_BUCKET, supabase } from "../lib/supabase";
 import type { FoodInput, FoodPlace, FoodStatus, FoodTier } from "../types";
 import { compressImage } from "./photoService";
 
+export const MAX_FOOD_PHOTOS = 12;
+
 export interface FoodPlaceRow {
   id: string;
   couple_id: string;
@@ -22,6 +24,7 @@ export interface FoodPlaceRow {
   avoid_reason: string | null;
   note: string | null;
   cover_storage_path: string | null;
+  photo_storage_paths?: string[] | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -46,25 +49,61 @@ function normalizeAvgCost(value: number | null): number | null {
   return rounded >= 0 ? rounded : null;
 }
 
-function createFoodCoverPath(user: User): string {
+function createFoodCoverPath(user: User, index = 0): string {
   const random = Math.random().toString(36).slice(2, 10);
-  return `food/${COUPLE_ID}/${user.id}/${Date.now()}-${random}.jpg`;
+  return `food/${COUPLE_ID}/${user.id}/${Date.now()}-${index}-${random}.jpg`;
 }
 
-async function createSignedUrl(storagePath?: string | null): Promise<string> {
-  if (!storagePath) return "";
+function extractRowPhotoPaths(row: FoodPlaceRow): string[] {
+  const arr = Array.isArray(row.photo_storage_paths)
+    ? row.photo_storage_paths.filter((p): p is string => typeof p === "string" && p.trim().length > 0)
+    : [];
+  const deduped = Array.from(new Set(arr));
+  if (deduped.length > 0) return deduped;
+  if (row.cover_storage_path && row.cover_storage_path.trim()) {
+    return [row.cover_storage_path.trim()];
+  }
+  return [];
+}
+
+async function createSignedUrlMap(paths: string[]): Promise<Map<string, string>> {
+  const unique = Array.from(new Set(paths.filter(Boolean)));
+  const map = new Map<string, string>();
+  if (!unique.length) return map;
+
   const client = ensureSupabase();
   const { data, error } = await client.storage
     .from(PHOTO_BUCKET)
-    .createSignedUrl(storagePath, 60 * 60);
-  if (error) {
-    console.warn("[Supabase] Failed to create food cover signed URL", error);
-    return "";
+    .createSignedUrls(unique, 60 * 60);
+
+  if (error || !data) {
+    console.warn("[Supabase] Batch signed URL failed, falling back", error);
+    await Promise.all(
+      unique.map(async (p) => {
+        const res = await client.storage.from(PHOTO_BUCKET).createSignedUrl(p, 60 * 60);
+        if (!res.error && res.data?.signedUrl) {
+          map.set(p, res.data.signedUrl);
+        }
+      }),
+    );
+    return map;
   }
-  return data.signedUrl;
+
+  for (const item of data) {
+    if (item.path && item.signedUrl) {
+      map.set(item.path, item.signedUrl);
+    }
+  }
+  return map;
 }
 
-export async function mapFoodPlaceRow(row: FoodPlaceRow): Promise<FoodPlace> {
+function hydrateFoodRow(row: FoodPlaceRow, signedMap: Map<string, string>): FoodPlace {
+  const storagePaths = extractRowPhotoPaths(row);
+  const photoUrls = storagePaths
+    .map((p) => signedMap.get(p) || "")
+    .filter((u) => u.length > 0);
+  const firstPath = storagePaths[0] || undefined;
+
   return {
     id: row.id,
     coupleId: row.couple_id,
@@ -83,12 +122,19 @@ export async function mapFoodPlaceRow(row: FoodPlaceRow): Promise<FoodPlace> {
     visitCount: typeof row.visit_count === "number" && row.visit_count >= 0 ? row.visit_count : 1,
     avoidReason: row.avoid_reason || "",
     note: row.note || "",
-    coverStoragePath: row.cover_storage_path || undefined,
-    coverImage: await createSignedUrl(row.cover_storage_path),
+    coverStoragePath: firstPath,
+    coverImage: photoUrls[0] || "",
+    photoStoragePaths: storagePaths,
+    photos: photoUrls,
     createdBy: row.created_by || undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+export async function mapFoodPlaceRow(row: FoodPlaceRow): Promise<FoodPlace> {
+  const signedMap = await createSignedUrlMap(extractRowPhotoPaths(row));
+  return hydrateFoodRow(row, signedMap);
 }
 
 export async function listFoodPlaces(): Promise<FoodPlace[]> {
@@ -100,12 +146,15 @@ export async function listFoodPlaces(): Promise<FoodPlace[]> {
     .order("updated_at", { ascending: false });
 
   if (error) throw error;
-  return Promise.all(((data || []) as FoodPlaceRow[]).map(mapFoodPlaceRow));
+  const rows = (data || []) as FoodPlaceRow[];
+  const allPaths = rows.flatMap(extractRowPhotoPaths);
+  const signedMap = await createSignedUrlMap(allPaths);
+  return rows.map((row) => hydrateFoodRow(row, signedMap));
 }
 
-async function uploadFoodCover(file: File, user: User): Promise<string> {
+async function uploadFoodPhotoFile(file: File, user: User, index = 0): Promise<string> {
   const client = ensureSupabase();
-  const storagePath = createFoodCoverPath(user);
+  const storagePath = createFoodCoverPath(user, index);
   const compressed = await compressImage(file);
 
   const { error } = await client.storage
@@ -120,8 +169,25 @@ async function uploadFoodCover(file: File, user: User): Promise<string> {
   return storagePath;
 }
 
-function toFoodPlaceRow(input: FoodInput, coverStoragePath?: string | null) {
+async function uploadFoodPhotoBatch(files: File[], user: User): Promise<string[]> {
+  const uploaded: string[] = [];
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const path = await uploadFoodPhotoFile(files[i], user, i);
+      uploaded.push(path);
+    }
+    return uploaded;
+  } catch (err) {
+    if (uploaded.length > 0 && supabase) {
+      await supabase.storage.from(PHOTO_BUCKET).remove(uploaded);
+    }
+    throw err;
+  }
+}
+
+function toFoodPlaceRow(input: FoodInput, photoPaths: string[]) {
   const isVisited = input.status === "visited";
+  const cleaned = Array.from(new Set(photoPaths.filter(Boolean))).slice(0, MAX_FOOD_PHOTOS);
   return {
     couple_id: COUPLE_ID,
     name: input.name.trim(),
@@ -139,7 +205,8 @@ function toFoodPlaceRow(input: FoodInput, coverStoragePath?: string | null) {
     visit_count: isVisited ? Math.max(1, Math.round(input.visitCount || 1)) : 0,
     avoid_reason: isVisited && input.tier === "avoid" ? input.avoidReason.trim() : "",
     note: input.note.trim(),
-    cover_storage_path: coverStoragePath || null,
+    cover_storage_path: cleaned[0] || null,
+    photo_storage_paths: cleaned,
   };
 }
 
@@ -148,24 +215,27 @@ export async function createFoodPlace(
   user: User,
 ): Promise<FoodPlace> {
   const client = ensureSupabase();
-  let coverStoragePath = "";
+  const filesToUpload = [
+    ...(input.newPhotoFiles || []),
+    ...(input.coverFile ? [input.coverFile] : []),
+  ].slice(0, MAX_FOOD_PHOTOS);
 
-  if (input.coverFile) {
-    coverStoragePath = await uploadFoodCover(input.coverFile, user);
-  }
+  const uploadedPaths = filesToUpload.length > 0
+    ? await uploadFoodPhotoBatch(filesToUpload, user)
+    : [];
 
   const { data, error } = await client
     .from("food_places")
     .insert({
-      ...toFoodPlaceRow(input, coverStoragePath),
+      ...toFoodPlaceRow(input, uploadedPaths),
       created_by: user.id,
     })
     .select("*")
     .single();
 
   if (error) {
-    if (coverStoragePath) {
-      await client.storage.from(PHOTO_BUCKET).remove([coverStoragePath]);
+    if (uploadedPaths.length > 0) {
+      await client.storage.from(PHOTO_BUCKET).remove(uploadedPaths);
     }
     throw error;
   }
@@ -179,66 +249,89 @@ export async function updateFoodPlace(
   user: User,
 ): Promise<FoodPlace> {
   const client = ensureSupabase();
-  let nextCoverPath = place.coverStoragePath || "";
-  let uploadedCoverPath = "";
+  const existingPaths = place.photoStoragePaths?.length
+    ? place.photoStoragePaths
+    : place.coverStoragePath
+      ? [place.coverStoragePath]
+      : [];
 
-  if (input.coverFile) {
-    uploadedCoverPath = await uploadFoodCover(input.coverFile, user);
-    nextCoverPath = uploadedCoverPath;
-  } else if (input.removeCover) {
-    nextCoverPath = "";
-  }
+  const keptPaths =
+    input.keepPhotoPaths !== undefined
+      ? input.keepPhotoPaths.filter((p) => existingPaths.includes(p))
+      : input.removeCover
+        ? []
+        : existingPaths;
+
+  const filesToUpload = [
+    ...(input.newPhotoFiles || []),
+    ...(input.coverFile ? [input.coverFile] : []),
+  ].slice(0, Math.max(0, MAX_FOOD_PHOTOS - keptPaths.length));
+
+  const uploadedPaths = filesToUpload.length > 0
+    ? await uploadFoodPhotoBatch(filesToUpload, user)
+    : [];
+
+  const nextPaths = [...keptPaths, ...uploadedPaths].slice(0, MAX_FOOD_PHOTOS);
 
   const { data, error } = await client
     .from("food_places")
-    .update(toFoodPlaceRow(input, nextCoverPath))
+    .update(toFoodPlaceRow(input, nextPaths))
     .eq("id", place.id)
     .eq("couple_id", COUPLE_ID)
     .select("*")
     .single();
 
   if (error) {
-    if (uploadedCoverPath) {
-      await client.storage.from(PHOTO_BUCKET).remove([uploadedCoverPath]);
+    if (uploadedPaths.length > 0) {
+      await client.storage.from(PHOTO_BUCKET).remove(uploadedPaths);
     }
     throw error;
   }
 
-  const oldCoverPath = place.coverStoragePath;
-  if (
-    oldCoverPath &&
-    (input.removeCover || uploadedCoverPath) &&
-    oldCoverPath !== nextCoverPath
-  ) {
-    await client.storage.from(PHOTO_BUCKET).remove([oldCoverPath]);
+  // 清理用户本次主动删除的旧图
+  const removedPaths = existingPaths.filter((p) => !nextPaths.includes(p));
+  if (removedPaths.length > 0) {
+    await client.storage.from(PHOTO_BUCKET).remove(removedPaths);
   }
 
   return mapFoodPlaceRow(data as FoodPlaceRow);
 }
 
-export async function updateFoodPlaceCover(
+export async function appendFoodPlacePhotos(
   place: FoodPlace,
-  file: File,
+  files: File[],
   user: User,
 ): Promise<FoodPlace> {
   const client = ensureSupabase();
-  const uploadedPath = await uploadFoodCover(file, user);
+  const existingPaths = place.photoStoragePaths?.length
+    ? place.photoStoragePaths
+    : place.coverStoragePath
+      ? [place.coverStoragePath]
+      : [];
+
+  const remain = Math.max(0, MAX_FOOD_PHOTOS - existingPaths.length);
+  if (remain === 0) {
+    throw new Error(`每家店最多可贴 ${MAX_FOOD_PHOTOS} 张美照哦~`);
+  }
+
+  const batch = files.slice(0, remain);
+  const uploadedPaths = await uploadFoodPhotoBatch(batch, user);
+  const nextPaths = [...existingPaths, ...uploadedPaths];
 
   const { data, error } = await client
     .from("food_places")
-    .update({ cover_storage_path: uploadedPath })
+    .update({
+      cover_storage_path: nextPaths[0] || null,
+      photo_storage_paths: nextPaths,
+    })
     .eq("id", place.id)
     .eq("couple_id", COUPLE_ID)
     .select("*")
     .single();
 
   if (error) {
-    await client.storage.from(PHOTO_BUCKET).remove([uploadedPath]);
+    await client.storage.from(PHOTO_BUCKET).remove(uploadedPaths);
     throw error;
-  }
-
-  if (place.coverStoragePath && place.coverStoragePath !== uploadedPath) {
-    await client.storage.from(PHOTO_BUCKET).remove([place.coverStoragePath]);
   }
 
   return mapFoodPlaceRow(data as FoodPlaceRow);
@@ -298,7 +391,13 @@ export async function deleteFoodPlace(place: FoodPlace): Promise<void> {
 
   if (error) throw error;
 
-  if (place.coverStoragePath) {
-    await client.storage.from(PHOTO_BUCKET).remove([place.coverStoragePath]);
+  const toRemove = Array.from(
+    new Set([
+      ...(place.photoStoragePaths || []),
+      ...(place.coverStoragePath ? [place.coverStoragePath] : []),
+    ]),
+  );
+  if (toRemove.length > 0) {
+    await client.storage.from(PHOTO_BUCKET).remove(toRemove);
   }
 }

@@ -751,41 +751,191 @@
 }
 
 /* ==========================================================================
-   2. 🌸 种草小亭：维多利亚玻璃花房 + 随微风摇曳发光玻璃许愿瓶
+   2. 🌸 种草小亭：阳光玻璃花房（昼）/ 星月荧光花房（夜）+ 6 款手工吹制许愿瓶
    ========================================================================== */
 .sg-room-shell.room-wishlist {
-  background:
-    radial-gradient(circle at 50% 8%, rgba(255, 224, 238, 0.34), transparent 56%),
-    radial-gradient(circle at 18% 85%, rgba(162, 224, 210, 0.22), transparent 45%),
-    linear-gradient(170deg, #27324e 0%, #373158 52%, #2b294a 100%);
-  border: 2px solid rgba(255, 216, 232, 0.4);
-  color: #fff4f8;
+  background-color: #f9f3f4;
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(255, 244, 214, 0.88), transparent 44%),
+    radial-gradient(circle at 84% 16%, rgba(255, 212, 232, 0.68), transparent 46%),
+    radial-gradient(circle at 14% 88%, rgba(196, 242, 224, 0.56), transparent 42%),
+    radial-gradient(circle at 86% 86%, rgba(255, 226, 206, 0.54), transparent 44%),
+    linear-gradient(168deg, #fffaf4 0%, #fbeef2 48%, #edf8f3 100%);
+  border: 3px solid rgba(255, 255, 255, 0.94);
+  box-shadow:
+    0 32px 86px rgba(68, 44, 58, 0.28),
+    inset 0 0 0 2px rgba(242, 184, 204, 0.42);
+  color: #56363c;
+}
+
+.sg-room-shell.room-wishlist .sg-room-topbar {
+  border-bottom: 1px dashed rgba(212, 152, 174, 0.36);
 }
 
 .sg-room-shell.room-wishlist .sg-room-brand h2 {
+  color: #54303a !important;
+}
+
+.sg-room-shell.room-wishlist .sg-room-brand p {
+  color: #845966 !important;
+  opacity: 0.95;
+}
+
+.sg-room-shell.room-wishlist .sg-pill-btn {
+  background: rgba(255, 255, 255, 0.88) !important;
+  border-color: rgba(226, 168, 190, 0.64) !important;
+  color: #59343e !important;
+  box-shadow: 0 6px 16px rgba(138, 76, 102, 0.12);
+}
+
+.sg-room-shell.room-wishlist .sg-chip:not(.is-active) {
+  background: rgba(255, 255, 255, 0.86);
+  border-color: rgba(224, 174, 194, 0.58);
+  color: #613a46;
+}
+
+/* 璀璨星辰主题：月光星穹玻璃花房 */
+.sg-root.is-night .sg-room-shell.room-wishlist {
+  background-color: #212546;
+  background-image:
+    radial-gradient(circle at 20% 14%, rgba(255, 224, 168, 0.24), transparent 44%),
+    radial-gradient(circle at 82% 18%, rgba(232, 168, 255, 0.22), transparent 46%),
+    radial-gradient(circle at 18% 88%, rgba(132, 224, 214, 0.2), transparent 44%),
+    linear-gradient(170deg, #252c52 0%, #2e2854 52%, #1e2342 100%);
+  border: 2px solid rgba(255, 220, 236, 0.36);
+  box-shadow:
+    0 32px 92px rgba(10, 8, 28, 0.64),
+    inset 0 0 0 2px rgba(255, 224, 240, 0.16);
+  color: #fff4f8;
+}
+
+.sg-root.is-night .sg-room-shell.room-wishlist .sg-room-brand h2 {
   color: #fff3f8 !important;
 }
 
-/* 顶部欧式星灯蔷薇花架 */
+.sg-root.is-night .sg-room-shell.room-wishlist .sg-room-brand p {
+  color: rgba(255, 234, 244, 0.8) !important;
+}
+
+.sg-root.is-night .sg-room-shell.room-wishlist .sg-pill-btn {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 224, 236, 0.32) !important;
+  color: #fff4f8 !important;
+}
+
+.sg-root.is-night .sg-room-shell.room-wishlist .sg-chip:not(.is-active) {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 224, 238, 0.28);
+  color: #fff2f8;
+}
+
+.wish-conservatory {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 法式拱形花房玻璃窗景背景装饰 */
+.wish-arch-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  padding: 58px 42px 24px;
+  overflow: hidden;
+}
+
+.wish-glass-arch {
+  border-radius: 999px 999px 16px 16px;
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.08) 100%);
+  box-shadow: inset 0 0 36px rgba(255, 255, 255, 0.42);
+  position: relative;
+}
+
+.wish-glass-arch::after {
+  content: "";
+  position: absolute;
+  inset: 14px;
+  border-radius: 999px 999px 10px 10px;
+  border: 1px dashed rgba(226, 178, 198, 0.42);
+}
+
+.sg-root.is-night .wish-glass-arch {
+  border-color: rgba(255, 228, 244, 0.18);
+  background: linear-gradient(180deg, rgba(255, 234, 252, 0.07) 0%, rgba(164, 214, 255, 0.03) 100%);
+  box-shadow: inset 0 0 32px rgba(255, 224, 248, 0.06);
+}
+
+.wish-bokeh {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.85), rgba(255, 212, 228, 0));
+  animation: wishBokehFloat 7s ease-in-out infinite alternate;
+}
+
+.wish-bokeh.b1 { width: 120px; height: 120px; left: 8%; top: 24%; }
+.wish-bokeh.b2 { width: 150px; height: 150px; right: 10%; top: 18%; animation-delay: -2s; }
+.wish-bokeh.b3 { width: 96px; height: 96px; left: 32%; bottom: 14%; animation-delay: -4s; }
+.wish-bokeh.b4 { width: 110px; height: 110px; right: 26%; bottom: 10%; animation-delay: -1.4s; }
+
+.sg-root.is-night .wish-bokeh {
+  background: radial-gradient(circle, rgba(255, 228, 148, 0.34), rgba(255, 228, 148, 0));
+}
+
+@keyframes wishBokehFloat {
+  from { transform: translateY(0px) scale(0.95); opacity: 0.6; }
+  to { transform: translateY(-14px) scale(1.08); opacity: 0.95; }
+}
+
+/* 顶部欧式蔷薇藤蔓 + 暖光串灯花架 */
 .wish-trellis {
   position: relative;
+  z-index: 2;
   width: 100%;
-  height: 36px;
+  height: 50px;
   flex-shrink: 0;
-  border-bottom: 2px solid rgba(255, 218, 178, 0.42);
-  background: linear-gradient(180deg, rgba(255, 198, 220, 0.16), transparent);
+  border-bottom: 1.5px solid rgba(226, 178, 166, 0.42);
+  background: linear-gradient(180deg, rgba(255, 232, 240, 0.42), transparent);
+  overflow: visible;
+}
+
+.sg-root.is-night .wish-trellis {
+  border-bottom-color: rgba(255, 218, 178, 0.35);
+  background: linear-gradient(180deg, rgba(255, 198, 220, 0.14), transparent);
+}
+
+.wish-vine-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.wish-bulb-row {
+  position: relative;
+  height: 100%;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-around;
-  padding: 0 36px;
+  padding: 0 36px 8px;
 }
 
 .wish-fairy-bulb {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #fff4c6;
-  box-shadow: 0 0 14px 4px rgba(255, 212, 122, 0.72);
+  background: #fff4c2;
+  border: 1px solid rgba(246, 192, 92, 0.65);
+  box-shadow: 0 0 12px 3px rgba(255, 206, 112, 0.68);
   animation: wishBulbPulse 2.4s infinite ease-in-out alternate;
 }
 
@@ -794,11 +944,24 @@
 }
 
 @keyframes wishBulbPulse {
-  from { opacity: 0.55; transform: scale(0.88); }
+  from { opacity: 0.62; transform: scale(0.88); }
   to { opacity: 1; transform: scale(1.18); }
 }
 
+.wish-toolbar {
+  position: relative;
+  z-index: 2;
+  padding: 12px 28px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .wish-garden-gallery {
+  position: relative;
+  z-index: 2;
   flex: 1;
   overflow-y: auto;
   padding: 0 36px 36px;
@@ -806,13 +969,13 @@
   flex-wrap: wrap;
   justify-content: center;
   align-items: flex-start;
-  gap: 28px 34px;
+  gap: 24px 36px;
 }
 
-/* 悬垂玻璃许愿瓶（挂在金丝上，像风铃一样随微风左右摆动！） */
+/* 悬垂 6 款手工玻璃许愿瓶（挂在金丝上，随微风温柔摆动） */
 .wish-bottle-hanger {
   position: relative;
-  width: 214px;
+  width: 224px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -823,101 +986,178 @@
 }
 
 .wish-bottle-hanger:hover {
-  animation-duration: 1.4s;
   z-index: 6;
 }
 
 @keyframes wishBottleSway {
-  0%, 100% { transform: rotate(calc(var(--sway-deg, 2.8deg) * -1)); }
-  50% { transform: rotate(var(--sway-deg, 2.8deg)); }
+  0%, 100% { transform: rotate(calc(var(--sway-deg, 2.4deg) * -1)); }
+  50% { transform: rotate(var(--sway-deg, 2.4deg)); }
 }
 
 .wish-gold-string {
   width: 2px;
-  height: var(--string-len, 38px);
-  background: linear-gradient(180deg, rgba(255, 224, 152, 0.85), rgba(255, 224, 152, 0.35));
+  height: var(--string-len, 32px);
+  background: linear-gradient(180deg, rgba(226, 178, 108, 0.92), rgba(226, 178, 108, 0.36));
 }
 
-.wish-bottle-cork {
-  width: 34px;
-  height: 16px;
-  border-radius: 5px 5px 2px 2px;
-  background: linear-gradient(135deg, #d79c66, #a86c3b);
-  border: 1.5px solid #f7d9b0;
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.wish-bottle-hanger:hover .wish-bottle-cork {
-  transform: translateY(-5px) rotate(-8deg);
-}
-
-.wish-bottle-neck {
-  width: 48px;
-  height: 18px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.22);
-  border: 2px solid rgba(255, 240, 246, 0.65);
-  border-bottom: none;
+.wish-craft-shell {
   position: relative;
+  width: 220px;
+  height: 268px;
+  margin-top: -12px;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
+  filter: drop-shadow(0 14px 22px rgba(102, 58, 76, 0.2));
 }
 
-.wish-bottle-ribbon {
+.sg-root.is-night .wish-craft-shell {
+  filter: drop-shadow(0 14px 26px rgba(8, 6, 26, 0.52));
+}
+
+.wish-bottle-hanger:hover .wish-craft-shell {
+  transform: translateY(-4px) scale(1.045);
+  filter:
+    drop-shadow(0 18px 28px rgba(102, 58, 76, 0.26))
+    drop-shadow(0 0 18px rgba(255, 208, 152, 0.45));
+}
+
+.wish-bottle-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.wish-svg-stopper {
+  transform-origin: 110px 46px;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wish-bottle-hanger:hover .wish-svg-stopper {
+  transform: translateY(-8px) rotate(-9deg);
+}
+
+.wish-sparkle-dot {
+  animation: wishSparkleTwinkle 2.6s ease-in-out infinite alternate;
+}
+
+.wish-sparkle-dot.d2 { animation-delay: 0.9s; }
+.wish-sparkle-dot.d3 { animation-delay: 1.7s; }
+
+@keyframes wishSparkleTwinkle {
+  from { opacity: 0.45; transform: translateY(0px); }
+  to { opacity: 1; transform: translateY(-4px); }
+}
+
+/* 瓶身中央信息贴纸层 */
+.wish-bottle-overlay {
   position: absolute;
-  left: -8px;
-  right: -8px;
-  bottom: -4px;
-  height: 9px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #ff8eb5, #ffc0d4, #ff8eb5);
-  box-shadow: 0 2px 8px rgba(255, 132, 174, 0.5);
-}
-
-.wish-bottle-body {
-  position: relative;
-  width: 196px;
-  min-height: 220px;
-  padding: 20px 16px 18px;
-  border-radius: 44px 44px 36px 36px;
-  border: 2px solid rgba(255, 240, 248, 0.62);
-  background:
-    radial-gradient(circle at 26% 22%, rgba(255, 255, 255, 0.32), transparent 46%),
-    linear-gradient(180deg, rgba(255, 246, 252, 0.14) 0%, var(--bottle-glow, rgba(255, 198, 134, 0.28)) 100%);
-  box-shadow:
-    inset 0 0 26px rgba(255, 224, 172, 0.25),
-    0 16px 34px rgba(14, 10, 32, 0.36);
+  left: 28px;
+  right: 28px;
+  top: 86px;
+  bottom: 24px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
   text-align: center;
-  gap: 8px;
-  transition: box-shadow 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
 }
 
-.wish-bottle-hanger:hover .wish-bottle-body {
-  border-color: rgba(255, 232, 178, 0.95);
-  box-shadow:
-    inset 0 0 34px rgba(255, 230, 158, 0.48),
-    0 0 36px rgba(255, 198, 146, 0.45);
-  transform: scale(1.03);
+.wish-bottle-hanger.kind-teardrop .wish-bottle-overlay {
+  top: 106px;
+  left: 34px;
+  right: 34px;
 }
 
-/* 瓶内卷起的羊皮纸标签 */
-.wish-scroll-tag {
+.wish-bottle-hanger.kind-heart .wish-bottle-overlay {
+  top: 90px;
+  bottom: 34px;
+}
+
+.wish-bottle-emoji {
+  font-size: 30px;
+  line-height: 1;
+  filter: drop-shadow(0 4px 8px rgba(64, 30, 40, 0.2));
+}
+
+/* 贴在玻璃上的手工和纸标签牌 */
+.wish-craft-label {
   width: 100%;
-  padding: 10px 10px;
-  border-radius: 14px;
-  background: rgba(255, 249, 238, 0.92);
-  color: #543438;
-  box-shadow: 0 6px 16px rgba(42, 20, 38, 0.18);
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(255, 251, 244, 0.94);
+  border: 1.5px solid rgba(232, 192, 176, 0.72);
+  color: #523238;
+  box-shadow: 0 6px 14px rgba(72, 36, 48, 0.16);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
+}
+
+.wish-label-name {
+  font-size: 13.5px;
+  line-height: 1.3;
+  color: #4b2c32;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.wish-label-meta {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--bottle-accent, #c85c7e);
+}
+
+.wish-label-addr {
+  font-size: 10.5px;
+  color: #7c5860;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wish-bottle-foot-tag {
+  margin-top: 2px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(232, 184, 198, 0.56);
+  color: #734854;
+  box-shadow: 0 4px 10px rgba(102, 54, 72, 0.08);
+}
+
+.sg-root.is-night .wish-bottle-foot-tag {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 224, 240, 0.28);
+  color: #ffe8d2;
+}
+
+/* 卷轴弹窗里的瓶子器型切换栏 */
+.wish-kind-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px dashed rgba(212, 162, 128, 0.56);
+}
+
+.wish-kind-picker small {
+  font-size: 12px;
+  font-weight: 700;
+  color: #7c4d3e;
 }
 
 /* 展开的羊皮纸心愿卷轴弹窗 */
 .wish-scroll-modal {
-  width: min(500px, 92vw);
-  padding: 28px 30px;
+  width: min(520px, 92vw);
+  padding: 26px 28px;
   border-radius: 24px;
   background: linear-gradient(165deg, #fffaf0 0%, #fcefd8 100%);
   border: 3px solid #e4ba86;
@@ -2162,6 +2402,7 @@
   position: absolute;
   top: -14px;
   right: -14px;
+  z-index: 12;
   width: 38px;
   height: 38px;
   min-height: 38px !important;
@@ -2455,4 +2696,356 @@
     animation-duration: var(--sway-dur, 4.2s) !important;
     animation-iteration-count: infinite !important;
   }
+
+  .sg-root .wish-fairy-bulb {
+    animation-duration: 2.4s !important;
+    animation-iteration-count: infinite !important;
+  }
+
+  .sg-root .wish-sparkle-dot {
+    animation-duration: 2.6s !important;
+    animation-iteration-count: infinite !important;
+  }
+
+  .sg-root .wish-craft-shell,
+  .sg-root .wish-svg-stopper {
+    transition-duration: 0.28s !important;
+  }
+}
+
+/* ==========================================================================
+   9. 单店多图上传网格 & 记忆小馆叠层拍立得 + 多图高清相册灯箱
+   ========================================================================== */
+.sg-photo-draft-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.sg-photo-draft-card {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1.5px solid rgba(226, 178, 184, 0.56);
+  background: rgba(255, 246, 248, 0.7);
+}
+
+.sg-photo-draft-card.is-cover {
+  border-color: #ef789a;
+  box-shadow: 0 0 0 2px rgba(239, 120, 154, 0.26);
+}
+
+.sg-photo-draft-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sg-photo-cover-badge {
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #fff;
+  background: linear-gradient(135deg, #f3769a, #f29d6a);
+}
+
+.sg-root .sg-photo-set-cover-btn {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  min-height: 0 !important;
+  padding: 2px 7px !important;
+  border-radius: 999px !important;
+  border: none !important;
+  background: rgba(34, 22, 34, 0.72) !important;
+  color: #fff !important;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sg-root .sg-photo-remove-btn {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  width: 22px;
+  height: 22px;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  border: none !important;
+  background: rgba(34, 22, 34, 0.74) !important;
+  color: #fff !important;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sg-root .sg-photo-remove-btn:hover {
+  background: #e1486a !important;
+}
+
+/* 记忆小馆多图叠层拍立得 */
+.bistro-polaroid.has-stack::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  background: #fdf7ef;
+  border: 1px solid rgba(214, 184, 166, 0.55);
+  box-shadow: 0 10px 24px rgba(84, 48, 36, 0.16);
+  transform: rotate(3.6deg) translate(6px, 5px);
+  z-index: -1;
+}
+
+.bistro-photo-stage {
+  position: relative;
+  width: 100%;
+}
+
+.bistro-photo-count-pill {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(36, 22, 32, 0.7);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.sg-root .bistro-photo-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  border: 1px solid rgba(255, 255, 255, 0.65) !important;
+  background: rgba(36, 22, 32, 0.62) !important;
+  color: #fff !important;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+  opacity: 0.86;
+  transition: transform 0.18s ease, background 0.18s ease, opacity 0.18s ease;
+}
+
+.sg-root .bistro-photo-nav.prev {
+  left: 8px;
+}
+
+.sg-root .bistro-photo-nav.next {
+  right: 8px;
+}
+
+.sg-root .bistro-photo-nav:hover {
+  opacity: 1;
+  background: rgba(242, 108, 144, 0.9) !important;
+  transform: translateY(-50%) scale(1.08);
+}
+
+/* 拍立得下方迷你胶片缩略图条 + 追加贴新照 */
+.bistro-thumb-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 2px auto 8px;
+  max-width: 94%;
+}
+
+.sg-root .bistro-thumb-item {
+  width: 42px;
+  height: 32px;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border-radius: 7px !important;
+  overflow: hidden;
+  border: 2px solid rgba(206, 168, 152, 0.55) !important;
+  background: #fff !important;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: transform 0.16s ease, opacity 0.16s ease, border-color 0.16s ease;
+}
+
+.sg-root .bistro-thumb-item.is-active,
+.sg-root .bistro-thumb-item:hover {
+  opacity: 1;
+  border-color: #f0769a !important;
+  transform: translateY(-2px);
+}
+
+.bistro-thumb-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.bistro-thumb-add {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1.5px dashed rgba(226, 126, 152, 0.75);
+  background: rgba(255, 250, 246, 0.92);
+  color: #b44464;
+  font-size: 11.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+
+.bistro-thumb-add:hover {
+  background: #fff;
+  transform: translateY(-1px);
+}
+
+/* 拍立得相片墙多图角标 & 叠边 */
+.bistro-wall-card.has-stack::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  background: #f9efe5;
+  box-shadow: 0 8px 18px rgba(16, 6, 4, 0.24);
+  transform: rotate(3deg) translate(4px, 4px);
+  z-index: -1;
+}
+
+.bistro-wall-count-badge {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(34, 20, 30, 0.72);
+  backdrop-filter: blur(6px);
+}
+
+/* 高清多图相册灯箱左右切图与缩略图栏 */
+.bistro-lightbox-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sg-root .bistro-lightbox-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 46px;
+  height: 46px;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  border: 1.5px solid rgba(255, 244, 232, 0.45) !important;
+  background: rgba(24, 18, 34, 0.78) !important;
+  color: #fff !important;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.sg-root .bistro-lightbox-arrow.prev {
+  left: -58px;
+}
+
+.sg-root .bistro-lightbox-arrow.next {
+  right: -58px;
+}
+
+.sg-root .bistro-lightbox-arrow:hover {
+  background: rgba(242, 108, 142, 0.92) !important;
+  transform: translateY(-50%) scale(1.08);
+}
+
+@media (max-width: 960px) {
+  .sg-root .bistro-lightbox-arrow.prev { left: 10px; }
+  .sg-root .bistro-lightbox-arrow.next { right: 10px; }
+}
+
+.bistro-lightbox-thumbs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: min(86vw, 760px);
+}
+
+.sg-root .bistro-lightbox-thumb {
+  width: 56px;
+  height: 42px;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+  border: 2px solid rgba(255, 240, 232, 0.35) !important;
+  background: transparent !important;
+  opacity: 0.65;
+  cursor: pointer;
+  transition: opacity 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.sg-root .bistro-lightbox-thumb.is-active,
+.sg-root .bistro-lightbox-thumb:hover {
+  opacity: 1;
+  border-color: #ff9cb8 !important;
+  transform: translateY(-2px);
+}
+
+.bistro-lightbox-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* 种草小亭多图横滑画廊 */
+.wish-scroll-gallery {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.wish-scroll-gallery img {
+  flex: 0 0 210px;
+  height: 156px;
+  object-fit: cover;
+  border-radius: 12px;
 }

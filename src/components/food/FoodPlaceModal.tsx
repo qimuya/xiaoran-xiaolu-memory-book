@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "r
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { FoodInput, FoodPlace, FoodStatus, FoodTier } from "../../types";
+import { MAX_FOOD_PHOTOS } from "../../services/foodService";
 import {
   attachSmartTiles,
   FOOD_CUISINES,
@@ -319,34 +320,78 @@ export function FoodPlaceModal({
   const [avoidReason, setAvoidReason] = useState(initialPlace?.avoidReason ?? "");
   const [note, setNote] = useState(initialPlace?.note ?? "");
 
-  const [coverFile, setCoverFile] = useState<File | null>(null);
-  const [coverPreview, setCoverPreview] = useState<string>(initialPlace?.coverImage ?? "");
-  const [removeCover, setRemoveCover] = useState(false);
+  type PhotoDraft =
+    | { kind: "existing"; id: string; storagePath?: string; url: string }
+    | { kind: "new"; id: string; file: File; url: string };
+
+  const [photoDrafts, setPhotoDrafts] = useState<PhotoDraft[]>(() => {
+    const urls = initialPlace?.photos?.length
+      ? initialPlace.photos
+      : initialPlace?.coverImage
+        ? [initialPlace.coverImage]
+        : [];
+    const paths = initialPlace?.photoStoragePaths?.length
+      ? initialPlace.photoStoragePaths
+      : initialPlace?.coverStoragePath
+        ? [initialPlace.coverStoragePath]
+        : [];
+    return urls.map((url, idx) => ({
+      kind: "existing" as const,
+      id: `exist-${idx}-${paths[idx] || url.slice(-12)}`,
+      storagePath: paths[idx],
+      url,
+    }));
+  });
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const previewObjectUrlRef = useRef<string | null>(null);
+  const createdObjectUrlsRef = useRef<string[]>([]);
 
   useEffect(() => {
     return () => {
-      if (previewObjectUrlRef.current) {
-        URL.revokeObjectURL(previewObjectUrlRef.current);
-      }
+      createdObjectUrlsRef.current.forEach((u) => URL.revokeObjectURL(u));
+      createdObjectUrlsRef.current = [];
     };
   }, []);
 
-  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (previewObjectUrlRef.current) {
-      URL.revokeObjectURL(previewObjectUrlRef.current);
+  const handleFilesChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+    const remain = Math.max(0, MAX_FOOD_PHOTOS - photoDrafts.length);
+    if (remain === 0) {
+      setSubmitError(`每家店最多可上传 ${MAX_FOOD_PHOTOS} 张美食照片哦~`);
+      return;
     }
-    const objUrl = URL.createObjectURL(file);
-    previewObjectUrlRef.current = objUrl;
-    setCoverFile(file);
-    setRemoveCover(false);
-    setCoverPreview(objUrl);
-    setSubmitError(null);
+    const picked = files.slice(0, remain);
+    const additions: PhotoDraft[] = picked.map((file, idx) => {
+      const objUrl = URL.createObjectURL(file);
+      createdObjectUrlsRef.current.push(objUrl);
+      return {
+        kind: "new",
+        id: `new-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        file,
+        url: objUrl,
+      };
+    });
+    setPhotoDrafts((prev) => [...prev, ...additions]);
+    if (files.length > remain) {
+      setSubmitError(`已自动添加前 ${remain} 张（单店上限 ${MAX_FOOD_PHOTOS} 张）。`);
+    } else {
+      setSubmitError(null);
+    }
+  };
+
+  const handleRemoveDraft = (id: string) => {
+    setPhotoDrafts((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const handleSetDraftCover = (id: string) => {
+    setPhotoDrafts((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (!target) return prev;
+      return [target, ...prev.filter((item) => item.id !== id)];
+    });
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -356,6 +401,17 @@ export function FoodPlaceModal({
     setSubmitError(null);
     try {
       const parsedCost = avgCostText.trim() ? Number(avgCostText.trim()) : null;
+      const keepPhotoPaths = photoDrafts
+        .filter((d): d is Extract<PhotoDraft, { kind: "existing" }> => d.kind === "existing")
+        .map((d) => d.storagePath)
+        .filter((p): p is string => Boolean(p));
+      const keepPreviewUrls = photoDrafts
+        .filter((d): d is Extract<PhotoDraft, { kind: "existing" }> => d.kind === "existing")
+        .map((d) => d.url);
+      const newPhotoFiles = photoDrafts
+        .filter((d): d is Extract<PhotoDraft, { kind: "new" }> => d.kind === "new")
+        .map((d) => d.file);
+
       await onSave({
         name: name.trim(),
         cuisine: cuisine.trim() || "其他",
@@ -372,8 +428,10 @@ export function FoodPlaceModal({
         visitCount: status === "visited" ? Math.max(1, visitCount) : 0,
         avoidReason: status === "visited" && tier === "avoid" ? avoidReason.trim() : "",
         note: note.trim(),
-        coverFile,
-        removeCover,
+        keepPhotoPaths,
+        keepPreviewUrls,
+        newPhotoFiles,
+        removeCover: photoDrafts.length === 0,
       });
       onClose();
     } catch (err) {
@@ -645,40 +703,54 @@ export function FoodPlaceModal({
             </label>
 
             <div className="sg-field full">
-              <span>美食照片（选填，自动压缩上传）</span>
-              <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-                <label className="sg-mini-btn accent" style={{ cursor: "pointer" }}>
-                  📷 选择照片
-                  <input
-                    type="file"
-                    accept="image/*"
-                    style={{ display: "none" }}
-                    onChange={handleFileChange}
-                  />
-                </label>
-                {coverPreview ? (
-                  <>
-                    <img
-                      src={coverPreview}
-                      alt="美食预览"
-                      style={{ width: 96, height: 64, objectFit: "cover", borderRadius: 12 }}
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                <span>
+                  美食相册（选填，可一次多选多张 · {photoDrafts.length} / {MAX_FOOD_PHOTOS}）
+                </span>
+                {photoDrafts.length < MAX_FOOD_PHOTOS ? (
+                  <label className="sg-mini-btn accent" style={{ cursor: "pointer" }}>
+                    📷 + 添加多张照片
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      style={{ display: "none" }}
+                      onChange={handleFilesChange}
                     />
-                    <button
-                      type="button"
-                      className="sg-mini-btn"
-                      onClick={() => {
-                        setCoverFile(null);
-                        setCoverPreview("");
-                        setRemoveCover(true);
-                      }}
-                    >
-                      移除照片
-                    </button>
-                  </>
-                ) : (
-                  <small style={{ opacity: 0.7 }}>支持 JPG / PNG / WebP</small>
-                )}
+                  </label>
+                ) : null}
               </div>
+
+              {photoDrafts.length > 0 ? (
+                <div className="sg-photo-draft-grid">
+                  {photoDrafts.map((item, idx) => (
+                    <div key={item.id} className={`sg-photo-draft-card${idx === 0 ? " is-cover" : ""}`}>
+                      <img src={item.url} alt={`美食照片 ${idx + 1}`} />
+                      {idx === 0 ? (
+                        <span className="sg-photo-cover-badge">封面</span>
+                      ) : item.kind === "existing" ? (
+                        <button
+                          type="button"
+                          className="sg-photo-set-cover-btn"
+                          onClick={() => handleSetDraftCover(item.id)}
+                        >
+                          设封面
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="sg-photo-remove-btn"
+                        aria-label="删除这张照片"
+                        onClick={() => handleRemoveDraft(item.id)}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <small style={{ opacity: 0.72 }}>支持一次多选 JPG / PNG / WebP，自动压缩上传，第 1 张默认作为手账封面。</small>
+              )}
             </div>
           </div>
 

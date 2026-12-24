@@ -144,7 +144,6 @@ export function SweetGardenWorld({
   hasPrivateAccess,
   displayName,
   onSignOut,
-  legacyWishes,
   onGlobalToast,
   onHeartBurst,
 }: SweetGardenWorldProps) {
@@ -168,7 +167,6 @@ export function SweetGardenWorld({
   const [blossomBurstKey, setBlossomBurstKey] = useState(0);
   const [catBurstKey, setCatBurstKey] = useState(0);
   const [catBubble, setCatBubble] = useState<string | null>(null);
-  const [importingLegacy, setImportingLegacy] = useState(false);
 
   const counts = useMemo(() => {
     const visited = food.places.filter((p) => p.status === "visited");
@@ -186,14 +184,6 @@ export function SweetGardenWorld({
       pendingTotal,
     };
   }, [food.places]);
-
-  const legacyFoodToImport = useMemo(() => {
-    if (!food.isCloudMode) return [];
-    const existing = new Set(food.places.map((p) => p.name.trim()));
-    return legacyWishes.filter(
-      (w) => w.category === "food" && w.title.trim() && !existing.has(w.title.trim()),
-    );
-  }, [food.isCloudMode, food.places, legacyWishes]);
 
   const openHotspot = (spot: HotspotConfig) => {
     if (spot.id === "gacha") {
@@ -244,13 +234,17 @@ export function SweetGardenWorld({
     onGlobalToast(`❤️ 又和宝贝去吃「${updated.name}」啦！累计第 ${updated.visitCount} 次`);
   };
 
-  const handleUploadCover = async (place: FoodPlace, file: File) => {
+  const handleUploadPhotos = async (place: FoodPlace, files: File[]) => {
     try {
-      const updated = await food.uploadCover(place, file);
+      const updated = await food.addPhotos(place, files);
       onHeartBurst();
-      onGlobalToast(`📸 已把「${updated.name}」的实拍美照贴进手账本啦！`);
+      onGlobalToast(
+        files.length > 1
+          ? `📸 已为「${updated.name}」贴入 ${files.length} 张实拍美照！`
+          : `📸 已把「${updated.name}」的实拍美照贴进手账本啦！`,
+      );
     } catch (err) {
-      console.error("[SweetGarden] uploadCover failed", err);
+      console.error("[SweetGarden] addPhotos failed", err);
       const raw = err instanceof Error ? err.message : "上传失败";
       onGlobalToast(`照片上传失败：${raw}`);
       throw err;
@@ -478,24 +472,6 @@ export function SweetGardenWorld({
         >
           {catRunning ? "😴 唤橘猫睡觉" : "🐱 让橘猫跑起来"}
         </button>
-        {legacyFoodToImport.length > 0 ? (
-          <button
-            type="button"
-            className="sg-cta-btn secondary"
-            disabled={importingLegacy}
-            onClick={async () => {
-              setImportingLegacy(true);
-              try {
-                const n = await food.importLegacyWishes(legacyFoodToImport);
-                onGlobalToast(`✨ 已把之前本地记的 ${n} 家餐厅同步到云端！`);
-              } finally {
-                setImportingLegacy(false);
-              }
-            }}
-          >
-            {importingLegacy ? "导入中…" : `☁️ 导入旧记录 (${legacyFoodToImport.length})`}
-          </button>
-        ) : null}
       </div>
 
       {/* 进屋功能馆弹层（一馆一世界专属沉浸式空间壳） */}
@@ -555,7 +531,7 @@ export function SweetGardenWorld({
                   onEdit={(place) => setModalState({ open: true, place })}
                   onVisitAgain={handleVisitAgain}
                   onRate={handleRatePlace}
-                  onUploadCover={handleUploadCover}
+                  onUploadPhotos={handleUploadPhotos}
                   onOpenRatingBoard={() => setRatingBoardOpen(true)}
                 />
               ) : null}

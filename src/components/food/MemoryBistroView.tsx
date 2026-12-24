@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import type { FoodPlace } from "../../types";
 import { getCombinedRating } from "../../hooks/useFoodPlaces";
+import { MAX_FOOD_PHOTOS } from "../../services/foodService";
 import { getAmapUrl, getCuisineEmoji } from "./foodConstants";
 import {
   getRatingPendingInfo,
@@ -14,8 +15,13 @@ interface MemoryBistroViewProps {
   onEdit: (place: FoodPlace) => void;
   onVisitAgain: (place: FoodPlace) => Promise<void>;
   onRate: (place: FoodPlace, patch: FoodRatingPatch) => Promise<void>;
-  onUploadCover: (place: FoodPlace, file: File) => Promise<void>;
+  onUploadPhotos: (place: FoodPlace, files: File[]) => Promise<void>;
   onOpenRatingBoard: () => void;
+}
+
+function getPlacePhotos(place: FoodPlace): string[] {
+  if (place.photos && place.photos.length > 0) return place.photos;
+  return place.coverImage ? [place.coverImage] : [];
 }
 
 const BOOKMARK_COLORS = [
@@ -195,7 +201,7 @@ export function MemoryBistroView({
   onEdit,
   onVisitAgain,
   onRate,
-  onUploadCover,
+  onUploadPhotos,
   onOpenRatingBoard,
 }: MemoryBistroViewProps) {
   const [cuisine, setCuisine] = useState("全部");
@@ -211,9 +217,21 @@ export function MemoryBistroView({
   const [bumping, setBumping] = useState(false);
   const [ratingBusyKey, setRatingBusyKey] = useState<string | null>(null);
   const [uploadingCoverId, setUploadingCoverId] = useState<string | null>(null);
-  const [lightboxPlace, setLightboxPlace] = useState<FoodPlace | null>(null);
+  const [photoIdxMap, setPhotoIdxMap] = useState<Record<string, number>>({});
+  const [lightboxState, setLightboxState] = useState<{ place: FoodPlace; index: number } | null>(null);
   const [activeStickerId, setActiveStickerId] = useState<string | null>(null);
   const stickerTimerRef = useRef<number | null>(null);
+
+  const getActivePhotoIdx = (place: FoodPlace) => {
+    const photos = getPlacePhotos(place);
+    if (!photos.length) return 0;
+    const saved = photoIdxMap[place.id] ?? 0;
+    return ((saved % photos.length) + photos.length) % photos.length;
+  };
+
+  const setActivePhotoIdx = (placeId: string, nextIdx: number) => {
+    setPhotoIdxMap((prev) => ({ ...prev, [placeId]: nextIdx }));
+  };
 
   const handlePokeSticker = (id: string) => {
     if (stickerTimerRef.current !== null) {
@@ -228,13 +246,26 @@ export function MemoryBistroView({
   };
 
   useEffect(() => {
-    if (!lightboxPlace) return;
+    if (!lightboxState) return;
+    const photos = getPlacePhotos(lightboxState.place);
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLightboxPlace(null);
+      if (e.key === "Escape") {
+        setLightboxState(null);
+      } else if (e.key === "ArrowRight" && photos.length > 1) {
+        e.preventDefault();
+        setLightboxState((cur) =>
+          cur ? { ...cur, index: (cur.index + 1) % photos.length } : null,
+        );
+      } else if (e.key === "ArrowLeft" && photos.length > 1) {
+        e.preventDefault();
+        setLightboxState((cur) =>
+          cur ? { ...cur, index: (cur.index - 1 + photos.length) % photos.length } : null,
+        );
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [lightboxPlace]);
+  }, [lightboxState]);
 
   const visited = useMemo(() => places.filter((p) => p.status === "visited"), [places]);
 
@@ -368,7 +399,7 @@ export function MemoryBistroView({
 
   // 键盘左右方向键顺滑翻页（输入框聚焦或查看大图时忽略）
   useEffect(() => {
-    if (viewMode !== "book" || lightboxPlace || filtered.length <= 1) return;
+    if (viewMode !== "book" || lightboxState || filtered.length <= 1) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
@@ -382,7 +413,7 @@ export function MemoryBistroView({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [viewMode, lightboxPlace, filtered.length, pageIdx, flipTo]);
+  }, [viewMode, lightboxState, filtered.length, pageIdx, flipTo]);
 
   const handleBookmarkClick = (tag: string, targetBookmarkIdx: number) => {
     if (tag === cuisine) return;
@@ -422,16 +453,19 @@ export function MemoryBistroView({
     }
   };
 
-  const handleQuickCoverChange = async (
+  const handleQuickPhotosChange = async (
     place: FoodPlace,
     e: ChangeEvent<HTMLInputElement>,
   ) => {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files || []);
     e.target.value = "";
-    if (!file || uploadingCoverId) return;
+    if (!files.length || uploadingCoverId) return;
+    const prevCount = getPlacePhotos(place).length;
     setUploadingCoverId(place.id);
     try {
-      await onUploadCover(place, file);
+      await onUploadPhotos(place, files);
+      // 自动跳到刚刚新贴入的第一张照片，立刻看到成果！
+      setActivePhotoIdx(place.id, prevCount);
     } catch {
       // 错误提示已由父层 onGlobalToast 展示
     } finally {
@@ -571,10 +605,11 @@ export function MemoryBistroView({
           {filtered.map((place, idx) => {
             const tilts = [-2.4, 1.8, -1.2, 2.2, -1.8, 1.4];
             const combined = getCombinedRating(place);
+            const placePhotos = getPlacePhotos(place);
             return (
               <article
                 key={place.id}
-                className="bistro-wall-card"
+                className={`bistro-wall-card${placePhotos.length > 1 ? " has-stack" : ""}`}
                 style={{ ["--tilt" as string]: `${tilts[idx % tilts.length]}deg` }}
                 onClick={() => {
                   setPageIdx(idx);
@@ -582,9 +617,14 @@ export function MemoryBistroView({
                 }}
               >
                 <div className="bistro-tape" />
-                <div className="bistro-polaroid-photo" style={{ height: 175 }}>
-                  {place.coverImage ? (
-                    <img src={place.coverImage} alt={place.name} loading="lazy" />
+                <div className="bistro-polaroid-photo" style={{ height: 175, position: "relative" }}>
+                  {placePhotos[0] ? (
+                    <>
+                      <img src={placePhotos[0]} alt={place.name} loading="lazy" />
+                      {placePhotos.length > 1 ? (
+                        <span className="bistro-wall-count-badge">📷 {placePhotos.length}</span>
+                      ) : null}
+                    </>
                   ) : (
                     <>
                       <span style={{ fontSize: 42 }}>{getCuisineEmoji(place.cuisine)}</span>
@@ -632,102 +672,190 @@ export function MemoryBistroView({
                 ? flipAnim.fromTotal
                 : filtered.length;
 
-          const renderLeftPageContent = (place: FoodPlace, pageNo: number, interactive: boolean) => (
-            <>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, opacity: 0.7 }}>
-                <span>SWEET GARDEN · MEMORY NO.{String(pageNo).padStart(2, "0")}</span>
-                <span>
-                  {place.tier === "top"
-                    ? "👑 封神好吃榜"
-                    : place.tier === "avoid"
-                      ? "⚡ 避雷警告"
-                      : `🍽️ ${place.cuisine}`}
-                </span>
-              </div>
+          const renderLeftPageContent = (place: FoodPlace, pageNo: number, interactive: boolean) => {
+            const photos = getPlacePhotos(place);
+            const activePhotoIdx = getActivePhotoIdx(place);
+            const activePhotoUrl = photos[activePhotoIdx] || "";
+            const hasMulti = photos.length > 1;
+            const canAddMore = photos.length < MAX_FOOD_PHOTOS;
 
-              <div className="bistro-polaroid">
-                <div className="bistro-tape" />
-                {place.coverImage ? (
-                  interactive ? (
-                    <button
-                      type="button"
-                      className="bistro-polaroid-photo is-clickable is-zoomable"
-                      title="点击查看高清大图"
-                      aria-label={`查看「${place.name}」高清大图`}
-                      onClick={() => setLightboxPlace(place)}
+            return (
+              <>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, opacity: 0.7 }}>
+                  <span>SWEET GARDEN · MEMORY NO.{String(pageNo).padStart(2, "0")}</span>
+                  <span>
+                    {place.tier === "top"
+                      ? "👑 封神好吃榜"
+                      : place.tier === "avoid"
+                        ? "⚡ 避雷警告"
+                        : `🍽️ ${place.cuisine}`}
+                  </span>
+                </div>
+
+                <div className={`bistro-polaroid${hasMulti ? " has-stack" : ""}`}>
+                  <div className="bistro-tape" />
+                  {activePhotoUrl ? (
+                    <div className="bistro-photo-stage">
+                      {interactive ? (
+                        <button
+                          type="button"
+                          className="bistro-polaroid-photo is-clickable is-zoomable"
+                          title="点击查看高清大图"
+                          aria-label={`查看「${place.name}」第 ${activePhotoIdx + 1} 张高清大图`}
+                          onClick={() => setLightboxState({ place, index: activePhotoIdx })}
+                        >
+                          <img src={activePhotoUrl} alt={`${place.name} 实拍 ${activePhotoIdx + 1}`} />
+                          <span className="bistro-photo-hover-pill">🔍 点击查看大图</span>
+                        </button>
+                      ) : (
+                        <div className="bistro-polaroid-photo">
+                          <img src={activePhotoUrl} alt={place.name} />
+                        </div>
+                      )}
+
+                      {hasMulti ? (
+                        <span className="bistro-photo-count-pill">
+                          📷 {activePhotoIdx + 1} / {photos.length}
+                        </span>
+                      ) : null}
+
+                      {interactive && hasMulti ? (
+                        <>
+                          <button
+                            type="button"
+                            className="bistro-photo-nav prev"
+                            aria-label="上一张照片"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActivePhotoIdx(
+                                place.id,
+                                (activePhotoIdx - 1 + photos.length) % photos.length,
+                              );
+                            }}
+                          >
+                            ‹
+                          </button>
+                          <button
+                            type="button"
+                            className="bistro-photo-nav next"
+                            aria-label="下一张照片"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActivePhotoIdx(place.id, (activePhotoIdx + 1) % photos.length);
+                            }}
+                          >
+                            ›
+                          </button>
+                        </>
+                      ) : null}
+
+                      {interactive && uploadingCoverId === place.id ? (
+                        <div className="bistro-photo-uploading-mask">
+                          <span>📸 正在压缩并贴入新照片…</span>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : interactive ? (
+                    <label
+                      className={`bistro-polaroid-photo is-clickable${uploadingCoverId === place.id ? " is-uploading" : ""}`}
+                      title="点击选择多张照片贴进手账"
                     >
-                      <img src={place.coverImage} alt={place.name} />
-                      <span className="bistro-photo-hover-pill">🔍 点击查看大图</span>
-                    </button>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        style={{ display: "none" }}
+                        disabled={uploadingCoverId === place.id}
+                        onChange={(e) => void handleQuickPhotosChange(place, e)}
+                      />
+                      <span style={{ fontSize: 64 }}>{getCuisineEmoji(place.cuisine)}</span>
+                      <small style={{ color: "#9c6c68", fontSize: 13 }}>
+                        {place.cuisine} · 还没贴实拍美照
+                      </small>
+                      <span className="bistro-photo-upload-cta">📷 点击这里，可一次贴多张美照</span>
+                      {uploadingCoverId === place.id ? (
+                        <div className="bistro-photo-uploading-mask">
+                          <span>📸 正在压缩并贴入照片…</span>
+                        </div>
+                      ) : null}
+                    </label>
                   ) : (
                     <div className="bistro-polaroid-photo">
-                      <img src={place.coverImage} alt={place.name} />
+                      <span style={{ fontSize: 64 }}>{getCuisineEmoji(place.cuisine)}</span>
+                      <small style={{ color: "#9c6c68", fontSize: 13 }}>
+                        {place.cuisine} · 还没贴实拍美照
+                      </small>
                     </div>
-                  )
-                ) : interactive ? (
-                  <label
-                    className={`bistro-polaroid-photo is-clickable${uploadingCoverId === place.id ? " is-uploading" : ""}`}
-                    title="点击选择照片贴进手账"
-                  >
-                    <input
-                      type="file"
-                      accept="image/*"
-                      style={{ display: "none" }}
-                      disabled={uploadingCoverId === place.id}
-                      onChange={(e) => void handleQuickCoverChange(place, e)}
-                    />
-                    <span style={{ fontSize: 64 }}>{getCuisineEmoji(place.cuisine)}</span>
-                    <small style={{ color: "#9c6c68", fontSize: 13 }}>
-                      {place.cuisine} · 还没贴实拍美照
-                    </small>
-                    <span className="bistro-photo-upload-cta">📷 点击这里，直接贴一张美照</span>
-                    {uploadingCoverId === place.id ? (
-                      <div className="bistro-photo-uploading-mask">
-                        <span>📸 正在压缩并贴入照片…</span>
-                      </div>
-                    ) : null}
-                  </label>
-                ) : (
-                  <div className="bistro-polaroid-photo">
-                    <span style={{ fontSize: 64 }}>{getCuisineEmoji(place.cuisine)}</span>
-                    <small style={{ color: "#9c6c68", fontSize: 13 }}>
-                      {place.cuisine} · 还没贴实拍美照
-                    </small>
+                  )}
+
+                  <div className="bistro-polaroid-caption">
+                    <span>{place.visitDate || "美好的一天"}</span>
+                    <span>{place.city || "我们的味道"}</span>
                   </div>
-                )}
-                <div className="bistro-polaroid-caption">
-                  <span>{place.visitDate || "美好的一天"}</span>
-                  <span>{place.city || "我们的味道"}</span>
+
+                  {/* 实体红色圆印章 */}
+                  <div className={`bistro-stamp${interactive && stampSlam ? " is-slamming" : ""}`}>
+                    <small>又来炫啦</small>
+                    <strong>×{Math.max(1, place.visitCount || 1)}</strong>
+                  </div>
                 </div>
 
-                {/* 实体红色圆印章 */}
-                <div className={`bistro-stamp${interactive && stampSlam ? " is-slamming" : ""}`}>
-                  <small>又来炫啦</small>
-                  <strong>×{Math.max(1, place.visitCount || 1)}</strong>
-                </div>
-              </div>
+                {/* 拍立得下方迷你胶片缩略图条 + 随时追加贴新照 */}
+                {photos.length > 0 ? (
+                  <div className="bistro-thumb-strip" aria-label="本店多张美食照片">
+                    {photos.map((url, idx) => (
+                      <button
+                        key={`${place.id}-th-${idx}`}
+                        type="button"
+                        disabled={!interactive}
+                        className={`bistro-thumb-item${idx === activePhotoIdx ? " is-active" : ""}`}
+                        aria-label={`切换到第 ${idx + 1} 张照片`}
+                        onClick={() => (interactive ? setActivePhotoIdx(place.id, idx) : undefined)}
+                      >
+                        <img src={url} alt={`${place.name} 缩略图 ${idx + 1}`} loading="lazy" />
+                      </button>
+                    ))}
+                    {interactive && canAddMore ? (
+                      <label
+                        className="bistro-thumb-add"
+                        title={`再贴新照片（还可贴 ${MAX_FOOD_PHOTOS - photos.length} 张）`}
+                      >
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          style={{ display: "none" }}
+                          disabled={uploadingCoverId === place.id}
+                          onChange={(e) => void handleQuickPhotosChange(place, e)}
+                        />
+                        <span>{uploadingCoverId === place.id ? "…" : "+ 贴新照"}</span>
+                      </label>
+                    ) : null}
+                  </div>
+                ) : null}
 
-              <div style={{ marginTop: "auto", display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  className="sg-cta-btn"
-                  disabled={!interactive || bumping}
-                  onClick={() => (interactive ? void handleStampAgain(place) : undefined)}
-                >
-                  {interactive && bumping ? "盖章中…" : "🔴 盖章：又去吃了一次 +1"}
-                </button>
-                <button
-                  type="button"
-                  className="sg-mini-btn"
-                  style={{ background: "rgba(255,255,255,0.85)", color: "#5c3932" }}
-                  disabled={!interactive}
-                  onClick={() => (interactive ? onEdit(place) : undefined)}
-                >
-                  ✏️ 编辑这页手账
-                </button>
-              </div>
-            </>
-          );
+                <div style={{ marginTop: "auto", display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="sg-cta-btn"
+                    disabled={!interactive || bumping}
+                    onClick={() => (interactive ? void handleStampAgain(place) : undefined)}
+                  >
+                    {interactive && bumping ? "盖章中…" : "🔴 盖章：又去吃了一次 +1"}
+                  </button>
+                  <button
+                    type="button"
+                    className="sg-mini-btn"
+                    style={{ background: "rgba(255,255,255,0.85)", color: "#5c3932" }}
+                    disabled={!interactive}
+                    onClick={() => (interactive ? onEdit(place) : undefined)}
+                  >
+                    ✏️ 编辑这页手账
+                  </button>
+                </div>
+              </>
+            );
+          };
 
           const renderRightPageContent = (
             place: FoodPlace,
@@ -969,40 +1097,103 @@ export function MemoryBistroView({
         })()
       ) : null}
 
-      {/* 高清大图灯箱预览 */}
-      {lightboxPlace?.coverImage ? (
-        <div
-          className="bistro-lightbox-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${lightboxPlace.name} 高清大图`}
-          onClick={() => setLightboxPlace(null)}
-        >
-          <div className="bistro-lightbox-dialog" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className="bistro-lightbox-close"
-              aria-label="关闭大图预览"
-              onClick={() => setLightboxPlace(null)}
-            >
-              ✕
-            </button>
-            <img
-              src={lightboxPlace.coverImage}
-              alt={lightboxPlace.name}
-              className="bistro-lightbox-img"
-            />
-            <div className="bistro-lightbox-caption">
-              <strong>{lightboxPlace.name}</strong>
-              <span>
-                {[lightboxPlace.cuisine, lightboxPlace.city, lightboxPlace.visitDate]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
+      {/* 高清多图相册灯箱预览 */}
+      {lightboxState ? (() => {
+        const photos = getPlacePhotos(lightboxState.place);
+        const safeIdx = photos.length
+          ? ((lightboxState.index % photos.length) + photos.length) % photos.length
+          : 0;
+        const activeUrl = photos[safeIdx];
+        if (!activeUrl) return null;
+
+        return (
+          <div
+            className="bistro-lightbox-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${lightboxState.place.name} 高清相册`}
+            onClick={() => setLightboxState(null)}
+          >
+            <div className="bistro-lightbox-dialog" onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                className="bistro-lightbox-close"
+                aria-label="关闭大图预览"
+                onClick={() => setLightboxState(null)}
+              >
+                ✕
+              </button>
+
+              <div className="bistro-lightbox-stage">
+                {photos.length > 1 ? (
+                  <button
+                    type="button"
+                    className="bistro-lightbox-arrow prev"
+                    aria-label="上一张高清图"
+                    onClick={() =>
+                      setLightboxState((cur) =>
+                        cur ? { ...cur, index: (cur.index - 1 + photos.length) % photos.length } : null,
+                      )
+                    }
+                  >
+                    ‹
+                  </button>
+                ) : null}
+
+                <img
+                  src={activeUrl}
+                  alt={`${lightboxState.place.name} 第 ${safeIdx + 1} 张`}
+                  className="bistro-lightbox-img"
+                />
+
+                {photos.length > 1 ? (
+                  <button
+                    type="button"
+                    className="bistro-lightbox-arrow next"
+                    aria-label="下一张高清图"
+                    onClick={() =>
+                      setLightboxState((cur) =>
+                        cur ? { ...cur, index: (cur.index + 1) % photos.length } : null,
+                      )
+                    }
+                  >
+                    ›
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="bistro-lightbox-caption">
+                <strong>{lightboxState.place.name}</strong>
+                <span>
+                  {[
+                    photos.length > 1 ? `${safeIdx + 1} / ${photos.length}` : "",
+                    lightboxState.place.cuisine,
+                    lightboxState.place.city,
+                    lightboxState.place.visitDate,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </div>
+
+              {photos.length > 1 ? (
+                <div className="bistro-lightbox-thumbs">
+                  {photos.map((url, idx) => (
+                    <button
+                      key={`lb-th-${idx}`}
+                      type="button"
+                      className={`bistro-lightbox-thumb${idx === safeIdx ? " is-active" : ""}`}
+                      onClick={() => setLightboxState((cur) => (cur ? { ...cur, index: idx } : null))}
+                    >
+                      <img src={url} alt={`缩略图 ${idx + 1}`} />
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </div>
-        </div>
-      ) : null}
+        );
+      })() : null}
     </div>
   );
 }

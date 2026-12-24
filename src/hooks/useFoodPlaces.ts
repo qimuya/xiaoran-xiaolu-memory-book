@@ -2,12 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { COUPLE_ID } from "../lib/supabase";
 import {
+  appendFoodPlacePhotos,
   createFoodPlace,
   deleteFoodPlace,
   incrementFoodVisitCount,
   listFoodPlaces,
+  MAX_FOOD_PHOTOS,
   updateFoodPlace,
-  updateFoodPlaceCover,
   updateFoodPlaceRatings,
 } from "../services/foodService";
 import type { FoodInput, FoodPlace, WishItem } from "../types";
@@ -197,7 +198,11 @@ export function useFoodPlaces(user: User | null, enabled: boolean) {
 
       // 本地预览模式模拟新增（不写云端）
       const nowIso = new Date().toISOString();
-      const previewCover = input.coverFile ? URL.createObjectURL(input.coverFile) : "";
+      const files = [
+        ...(input.newPhotoFiles || []),
+        ...(input.coverFile ? [input.coverFile] : []),
+      ].slice(0, MAX_FOOD_PHOTOS);
+      const previewPhotos = files.map((f) => URL.createObjectURL(f));
       const localRecord: FoodPlace = {
         id: createId("food"),
         coupleId: COUPLE_ID,
@@ -216,7 +221,8 @@ export function useFoodPlaces(user: User | null, enabled: boolean) {
         visitCount: input.status === "visited" ? Math.max(1, input.visitCount || 1) : 0,
         avoidReason: input.status === "visited" && input.tier === "avoid" ? input.avoidReason.trim() : "",
         note: input.note.trim(),
-        coverImage: previewCover || undefined,
+        coverImage: previewPhotos[0] || undefined,
+        photos: previewPhotos,
         createdAt: nowIso,
         updatedAt: nowIso,
       };
@@ -235,11 +241,25 @@ export function useFoodPlaces(user: User | null, enabled: boolean) {
       }
 
       const nowIso = new Date().toISOString();
-      const previewCover = input.coverFile
-        ? URL.createObjectURL(input.coverFile)
-        : input.removeCover
-          ? undefined
-          : place.coverImage;
+      const existingUrls = place.photos?.length
+        ? place.photos
+        : place.coverImage
+          ? [place.coverImage]
+          : [];
+      const keptUrls =
+        input.keepPreviewUrls !== undefined
+          ? input.keepPreviewUrls
+          : input.removeCover
+            ? []
+            : existingUrls;
+      const newFiles = [
+        ...(input.newPhotoFiles || []),
+        ...(input.coverFile ? [input.coverFile] : []),
+      ];
+      const nextPhotos = [
+        ...keptUrls,
+        ...newFiles.map((f) => URL.createObjectURL(f)),
+      ].slice(0, MAX_FOOD_PHOTOS);
       const updated: FoodPlace = {
         ...place,
         name: input.name.trim(),
@@ -257,7 +277,8 @@ export function useFoodPlaces(user: User | null, enabled: boolean) {
         visitCount: input.status === "visited" ? Math.max(1, input.visitCount || 1) : 0,
         avoidReason: input.status === "visited" && input.tier === "avoid" ? input.avoidReason.trim() : "",
         note: input.note.trim(),
-        coverImage: previewCover,
+        coverImage: nextPhotos[0] || undefined,
+        photos: nextPhotos,
         updatedAt: nowIso,
       };
       setPlaces((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
@@ -266,18 +287,32 @@ export function useFoodPlaces(user: User | null, enabled: boolean) {
     [isCloudMode, user],
   );
 
-  const uploadCover = useCallback(
-    async (place: FoodPlace, file: File): Promise<FoodPlace> => {
+  const addPhotos = useCallback(
+    async (place: FoodPlace, files: File[]): Promise<FoodPlace> => {
+      if (!files.length) return place;
       if (isCloudMode && user) {
-        const updated = await updateFoodPlaceCover(place, file, user);
+        const updated = await appendFoodPlacePhotos(place, files, user);
         setPlaces((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
         return updated;
       }
 
-      const previewUrl = URL.createObjectURL(file);
+      const existing = place.photos?.length
+        ? place.photos
+        : place.coverImage
+          ? [place.coverImage]
+          : [];
+      const remain = Math.max(0, MAX_FOOD_PHOTOS - existing.length);
+      if (remain === 0) {
+        throw new Error(`每家店最多可贴 ${MAX_FOOD_PHOTOS} 张美照哦~`);
+      }
+      const nextPhotos = [
+        ...existing,
+        ...files.slice(0, remain).map((f) => URL.createObjectURL(f)),
+      ];
       const updated: FoodPlace = {
         ...place,
-        coverImage: previewUrl,
+        coverImage: nextPhotos[0] || undefined,
+        photos: nextPhotos,
         updatedAt: new Date().toISOString(),
       };
       setPlaces((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
@@ -382,7 +417,7 @@ export function useFoodPlaces(user: User | null, enabled: boolean) {
     refresh,
     addPlace,
     editPlace,
-    uploadCover,
+    addPhotos,
     ratePlace,
     visitAgain,
     removePlace,
