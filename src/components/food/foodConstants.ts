@@ -3,6 +3,7 @@ import type { FoodPlace } from "../../types";
 
 export const FOOD_CUISINES = [
   "烤肉",
+  "烧烤",
   "自助",
   "火锅",
   "漂亮饭",
@@ -13,6 +14,74 @@ export const FOOD_CUISINES = [
   "奶茶咖啡",
   "家常菜",
 ] as const;
+
+const CUSTOM_CUISINES_STORAGE_KEY = "xiaoran_xiaolu_custom_cuisines_v1";
+
+export function getCustomCuisines(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_CUISINES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const defaults = new Set<string>(FOOD_CUISINES);
+    return Array.from(
+      new Set(
+        parsed
+          .filter((v): v is string => typeof v === "string")
+          .map((v) => v.trim())
+          .filter((v) => v.length > 0 && !defaults.has(v)),
+      ),
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function addCustomCuisine(name: string): string[] {
+  const clean = name.trim().slice(0, 24);
+  const current = getCustomCuisines();
+  const defaults = new Set<string>(FOOD_CUISINES);
+  if (!clean || defaults.has(clean)) return current;
+  const next = Array.from(new Set([...current, clean]));
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(CUSTOM_CUISINES_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // 忽略本地存储写入限制
+    }
+  }
+  return next;
+}
+
+export function removeCustomCuisine(name: string): string[] {
+  const clean = name.trim();
+  const next = getCustomCuisines().filter((item) => item !== clean);
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(CUSTOM_CUISINES_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // 忽略本地存储写入限制
+    }
+  }
+  return next;
+}
+
+/** 细腻跟手的 Leaflet 丝滑缩放与惯性拖拽配置（全屏美食足迹与表单选点小地图共用） */
+export const SMOOTH_MAP_OPTIONS: L.MapOptions = {
+  zoomControl: true,
+  zoomSnap: 0.25,
+  zoomDelta: 0.5,
+  wheelDebounceTime: 24,
+  wheelPxPerZoomLevel: 110,
+  zoomAnimation: true,
+  fadeAnimation: true,
+  markerZoomAnimation: true,
+  inertia: true,
+  inertiaDeceleration: 2400,
+  inertiaMaxSpeed: 1800,
+  preferCanvas: true,
+};
 
 export interface HomeBase {
   city: string;
@@ -141,6 +210,7 @@ export function getAmapUrl(place: Pick<FoodPlace, "name" | "city" | "address">):
 }
 
 export function getCuisineEmoji(cuisine: string): string {
+  if (cuisine.includes("烧烤") || cuisine.includes("撸串") || cuisine.includes("串")) return "🍢";
   if (cuisine.includes("烤肉")) return "🥩";
   if (cuisine.includes("火锅")) return "🍲";
   if (cuisine.includes("自助")) return "🦀";
@@ -173,12 +243,20 @@ export function attachSmartTiles(
     {
       subdomains: ["1", "2", "3", "4"],
       maxZoom: 18,
+      maxNativeZoom: 18,
+      keepBuffer: 4,
+      updateWhenZooming: false,
+      updateWhenIdle: false,
       attribution: "&copy; 高德地图",
     },
   );
 
   const osmTiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
+    maxNativeZoom: 19,
+    keepBuffer: 4,
+    updateWhenZooming: false,
+    updateWhenIdle: false,
     attribution: "&copy; OpenStreetMap",
   });
 

@@ -14,6 +14,7 @@ import {
   saveHomeBase,
   searchPlaceLocation,
   searchPlaceSuggestions,
+  SMOOTH_MAP_OPTIONS,
   type HomeBase,
   type PlaceSuggestion,
 } from "./foodConstants";
@@ -151,7 +152,7 @@ export function FoodFootprintMapView({
   useEffect(() => {
     const el = mapElRef.current;
     if (!el) return;
-    const map = L.map(el, { zoomControl: true });
+    const map = L.map(el, SMOOTH_MAP_OPTIONS);
     mapRef.current = map;
     routeLayerRef.current = L.layerGroup().addTo(map);
     homeLayerRef.current = L.layerGroup().addTo(map);

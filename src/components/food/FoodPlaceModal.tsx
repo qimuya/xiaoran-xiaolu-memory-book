@@ -4,13 +4,17 @@ import "leaflet/dist/leaflet.css";
 import type { FoodInput, FoodPlace, FoodStatus, FoodTier } from "../../types";
 import { MAX_FOOD_PHOTOS } from "../../services/foodService";
 import {
+  addCustomCuisine,
   attachSmartTiles,
   FOOD_CUISINES,
+  getCustomCuisines,
   getHomeBase,
   hasAmapWebKey,
   QUICK_CITIES,
+  removeCustomCuisine,
   reverseGeocodeLocation,
   searchPlaceSuggestions,
+  SMOOTH_MAP_OPTIONS,
   type PlaceSuggestion,
 } from "./foodConstants";
 
@@ -19,6 +23,8 @@ interface FoodPlaceModalProps {
   defaultStatus?: FoodStatus;
   /** 从种草小亭点击「拔草吃到了！」传入 true，默认切换到已吃状态方便补全评分 */
   checkinMode?: boolean;
+  /** 云端已有餐厅使用过的美食类型，自动合并到自定义标签栏里方便复用 */
+  existingCuisines?: string[];
   onSave: (input: FoodInput) => Promise<void>;
   onDelete?: () => Promise<void>;
   onClose: () => void;
@@ -55,7 +61,7 @@ function InlineMapPicker({
   useEffect(() => {
     const el = mapElRef.current;
     if (!el) return;
-    const map = L.map(el, { zoomControl: true });
+    const map = L.map(el, SMOOTH_MAP_OPTIONS);
     mapRef.current = map;
 
     if (point) {
@@ -282,6 +288,7 @@ export function FoodPlaceModal({
   initialPlace,
   defaultStatus = "visited",
   checkinMode = false,
+  existingCuisines = [],
   onSave,
   onDelete,
   onClose,
@@ -292,6 +299,33 @@ export function FoodPlaceModal({
 
   const [name, setName] = useState(initialPlace?.name ?? "");
   const [cuisine, setCuisine] = useState(initialPlace?.cuisine ?? "烤肉");
+  const [savedCustomCuisines, setSavedCustomCuisines] = useState<string[]>(() =>
+    getCustomCuisines(),
+  );
+  const [addingCuisine, setAddingCuisine] = useState(false);
+  const [customCuisineDraft, setCustomCuisineDraft] = useState("");
+  const defaultCuisineSet = new Set<string>(FOOD_CUISINES);
+  const customCuisineList = Array.from(
+    new Set([
+      ...savedCustomCuisines,
+      ...existingCuisines.map((c) => c.trim()).filter((c) => c && !defaultCuisineSet.has(c)),
+      ...(cuisine.trim() && !defaultCuisineSet.has(cuisine.trim()) ? [cuisine.trim()] : []),
+    ]),
+  );
+
+  const handleConfirmCustomCuisine = () => {
+    const clean = customCuisineDraft.trim().slice(0, 24);
+    if (!clean) {
+      setAddingCuisine(false);
+      return;
+    }
+    if (!defaultCuisineSet.has(clean)) {
+      setSavedCustomCuisines(addCustomCuisine(clean));
+    }
+    setCuisine(clean);
+    setCustomCuisineDraft("");
+    setAddingCuisine(false);
+  };
   const [status, setStatus] = useState<FoodStatus>(initialStatus);
   const [tier, setTier] = useState<FoodTier>(initialPlace?.tier ?? "normal");
   const [city, setCity] = useState(() => initialPlace?.city ?? getHomeBase().city);
@@ -482,6 +516,10 @@ export function FoodPlaceModal({
         .filter((d): d is Extract<PhotoDraft, { kind: "new" }> => d.kind === "new")
         .map((d) => d.file);
 
+      if (cuisine.trim() && !defaultCuisineSet.has(cuisine.trim())) {
+        setSavedCustomCuisines(addCustomCuisine(cuisine.trim()));
+      }
+
       await onSave({
         name: name.trim(),
         cuisine: cuisine.trim() || "其他",
@@ -599,7 +637,7 @@ export function FoodPlaceModal({
             </label>
 
             <div className="sg-field full">
-              <span>美食类型</span>
+              <span>美食类型（点击选择，或点「+ 自定义类型」新建并记住）</span>
               <div className="sg-chip-row" style={{ marginBottom: 4 }}>
                 {FOOD_CUISINES.map((tag) => (
                   <button
@@ -611,14 +649,74 @@ export function FoodPlaceModal({
                     {tag}
                   </button>
                 ))}
+                {customCuisineList.map((tag) => {
+                  const isRemovable = savedCustomCuisines.includes(tag);
+                  return (
+                    <span
+                      key={`custom-${tag}`}
+                      className={`sg-custom-chip-wrap${cuisine === tag ? " is-active" : ""}`}
+                    >
+                      <button
+                        type="button"
+                        className={`sg-chip${cuisine === tag ? " is-active" : ""}`}
+                        onClick={() => setCuisine(tag)}
+                      >
+                        ✨ {tag}
+                      </button>
+                      {isRemovable ? (
+                        <button
+                          type="button"
+                          className="sg-chip-del"
+                          title={`移除自定义标签「${tag}」`}
+                          aria-label={`移除自定义标签 ${tag}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSavedCustomCuisines(removeCustomCuisine(tag));
+                            if (cuisine === tag) setCuisine("烤肉");
+                          }}
+                        >
+                          ✕
+                        </button>
+                      ) : null}
+                    </span>
+                  );
+                })}
+                <button
+                  type="button"
+                  className="sg-chip sg-chip-add-custom"
+                  onClick={() => setAddingCuisine((v) => !v)}
+                >
+                  {addingCuisine ? "收起" : "+ 自定义类型"}
+                </button>
               </div>
-              <input
-                className="sg-input"
-                maxLength={24}
-                value={cuisine}
-                onChange={(e) => setCuisine(e.target.value)}
-                placeholder="点上面标签，也可以自己输入类型"
-              />
+              {addingCuisine ? (
+                <div className="sg-custom-cuisine-row">
+                  <input
+                    className="sg-input"
+                    style={{ flex: 1 }}
+                    autoFocus
+                    maxLength={24}
+                    value={customCuisineDraft}
+                    onChange={(e) => setCustomCuisineDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleConfirmCustomCuisine();
+                      } else if (e.key === "Escape") {
+                        setAddingCuisine(false);
+                      }
+                    }}
+                    placeholder="输入自定义类型（如：江西小炒、徽菜、韩料、夜宵）"
+                  />
+                  <button
+                    type="button"
+                    className="sg-mini-btn accent"
+                    onClick={handleConfirmCustomCuisine}
+                  >
+                    添加并选用
+                  </button>
+                </div>
+              ) : null}
             </div>
 
             <label className="sg-field">

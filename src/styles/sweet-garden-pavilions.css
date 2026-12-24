@@ -1443,14 +1443,13 @@
   gap: 7px;
   padding: 7px 12px;
   border-radius: 999px;
-  background: rgba(24, 32, 54, 0.82);
+  background: rgba(22, 30, 52, 0.92);
   border: 1px solid rgba(232, 198, 134, 0.45);
-  backdrop-filter: blur(12px);
   color: #fff4e0;
   box-shadow: 0 10px 26px rgba(10, 14, 28, 0.36);
 }
 
-/* 可折叠半透明口袋列表 */
+/* 可折叠半透明口袋列表（去掉重型实时 backdrop-filter，大幅提升 2K 地图缩放流畅度） */
 .atlas-pocket-drawer {
   position: absolute;
   left: 16px;
@@ -1459,9 +1458,8 @@
   width: min(320px, 84vw);
   max-height: 54%;
   border-radius: 20px;
-  background: rgba(24, 32, 54, 0.86);
+  background: rgba(22, 30, 52, 0.93);
   border: 1px solid rgba(232, 198, 134, 0.42);
-  backdrop-filter: blur(12px);
   color: #fff4e2;
   display: flex;
   flex-direction: column;
@@ -3206,4 +3204,82 @@
   .sg-root .bistro-dev-img {
     transition-duration: 0.36s !important;
   }
+  /* 恢复 Leaflet 地图缩放补间动画与瓦片淡入，彻底告别生硬跳帧 */
+  .sg-root .leaflet-zoom-anim .leaflet-zoom-animated {
+    transition: transform 0.26s cubic-bezier(0.22, 0.61, 0.36, 1) !important;
+  }
+  .sg-root .leaflet-fade-anim .leaflet-tile,
+  .sg-root .leaflet-fade-anim .leaflet-popup {
+    transition: opacity 0.2s linear !important;
+  }
+}
+
+/* ==========================================================================
+   11. 地图 GPU 合成层加速 & 美食自定义类型标签交互样式
+   ========================================================================== */
+.sg-leaflet-box .leaflet-zoom-animated,
+.sg-leaflet-box .leaflet-tile-pane {
+  will-change: transform;
+}
+
+.sg-leaflet-box .leaflet-zoom-anim .leaflet-zoom-animated {
+  transition: transform 0.26s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.sg-custom-chip-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.sg-custom-chip-wrap .sg-chip {
+  padding-right: 26px;
+}
+
+.sg-root .sg-chip-del {
+  position: absolute;
+  right: 5px;
+  width: 18px;
+  height: 18px;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 50% !important;
+  background: rgba(96, 56, 64, 0.14) !important;
+  color: inherit !important;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sg-custom-chip-wrap.is-active .sg-chip-del {
+  background: rgba(255, 255, 255, 0.26) !important;
+  color: #fff !important;
+}
+
+.sg-root .sg-chip-del:hover {
+  background: rgba(224, 72, 104, 0.88) !important;
+  color: #fff !important;
+}
+
+.sg-chip.sg-chip-add-custom {
+  border-style: dashed !important;
+  border-color: rgba(236, 128, 156, 0.72) !important;
+  color: #c24b6e !important;
+  font-weight: 700;
+}
+
+.sg-root.is-night .sg-chip.sg-chip-add-custom {
+  color: #ffc2d4 !important;
+  border-color: rgba(255, 178, 202, 0.56) !important;
+}
+
+.sg-custom-cuisine-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
 }

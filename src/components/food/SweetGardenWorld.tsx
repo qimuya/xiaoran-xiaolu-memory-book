@@ -612,6 +612,9 @@ export function SweetGardenWorld({
           initialPlace={modalState.place}
           defaultStatus={modalState.defaultStatus}
           checkinMode={modalState.checkinMode}
+          existingCuisines={Array.from(
+            new Set(food.places.map((p) => p.cuisine.trim()).filter(Boolean)),
+          )}
           onSave={handleSavePlace}
           onDelete={modalState.place ? handleDeletePlace : undefined}
           onClose={() => setModalState({ open: false })}
